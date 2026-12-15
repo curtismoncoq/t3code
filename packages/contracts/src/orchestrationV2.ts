@@ -4356,6 +4356,7 @@ export const ORCHESTRATION_V2_WS_METHODS = {
   getThreadProjection: "orchestration.getThreadProjection",
   getWorkflowScript: "orchestration.getWorkflowScript",
   getNativeChildWork: "orchestration.getNativeChildWork",
+  getContextUsage: "orchestration.getContextUsage",
   stopWorkflow: "orchestration.stopWorkflow",
   forceStopThread: "orchestration.forceStopThread",
   getTurnItem: "orchestration.getTurnItem",
@@ -4995,6 +4996,56 @@ export const OrchestrationV2GetNativeChildWorkResult = Schema.Struct({
 export type OrchestrationV2GetNativeChildWorkResult =
   typeof OrchestrationV2GetNativeChildWorkResult.Type;
 
+/** Names the provider thread whose live session the caller is showing. */
+export const OrchestrationV2GetContextUsageInput = Schema.Struct({
+  threadId: ThreadId,
+  providerThreadId: ProviderThreadId,
+});
+export type OrchestrationV2GetContextUsageInput = typeof OrchestrationV2GetContextUsageInput.Type;
+
+/** Token counts only; never content. `tool_calls` is carved out of `messages`, not added to it. */
+export const OrchestrationV2ContextUsageCategory = Schema.Struct({
+  id: Schema.Literals([
+    "system_prompt",
+    "tools",
+    "memory_files",
+    "skills_and_agents",
+    "tool_calls",
+    "messages",
+    "free_space",
+  ]),
+  tokens: NonNegativeInt,
+});
+export type OrchestrationV2ContextUsageCategory = typeof OrchestrationV2ContextUsageCategory.Type;
+
+/** The provider's own estimate of what fills the window, read without a model turn. */
+export const OrchestrationV2ContextUsage = Schema.Struct({
+  totalTokens: NonNegativeInt,
+  maxTokens: NonNegativeInt,
+  /** Null when auto-compaction is off or the provider did not say. */
+  autoCompactThreshold: Schema.NullOr(NonNegativeInt),
+  categories: Schema.Array(OrchestrationV2ContextUsageCategory),
+});
+export type OrchestrationV2ContextUsage = typeof OrchestrationV2ContextUsage.Type;
+
+/** Null when the provider cannot say or no live session matches the provider thread. */
+export const OrchestrationV2GetContextUsageResult = Schema.Struct({
+  usage: Schema.NullOr(OrchestrationV2ContextUsage),
+});
+export type OrchestrationV2GetContextUsageResult = typeof OrchestrationV2GetContextUsageResult.Type;
+
+export class OrchestrationV2GetContextUsageError extends Schema.TaggedError<OrchestrationV2GetContextUsageError>()(
+  "OrchestrationV2GetContextUsageError",
+  {
+    threadId: ThreadId,
+    cause: Schema.optional(Schema.Defect()),
+  },
+) {
+  override get message(): string {
+    return "Failed to read the context usage.";
+  }
+}
+
 export class OrchestrationV2GetNativeChildWorkError extends Schema.TaggedError<OrchestrationV2GetNativeChildWorkError>()(
   "OrchestrationV2GetNativeChildWorkError",
   {
@@ -5214,6 +5265,10 @@ export const OrchestrationV2RpcSchemas = {
   getNativeChildWork: {
     input: OrchestrationV2GetNativeChildWorkInput,
     output: OrchestrationV2GetNativeChildWorkResult,
+  },
+  getContextUsage: {
+    input: OrchestrationV2GetContextUsageInput,
+    output: OrchestrationV2GetContextUsageResult,
   },
   getTurnItem: {
     input: OrchestrationV2GetTurnItemInput,

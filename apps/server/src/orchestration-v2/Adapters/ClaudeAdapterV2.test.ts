@@ -36,6 +36,7 @@ import {
   type ModelSelection,
   NodeId,
   type OrchestrationV2AppThread,
+  type OrchestrationV2ContextUsage,
   type OrchestrationV2PendingBackgroundTask,
   OrchestrationV2ProviderThread,
   ProviderDriverKind,
@@ -5709,6 +5710,150 @@ describe("ClaudeAdapterV2 streaming, thinking, tool outputs, errors, usage & com
         [row.threshold, row.threshold, row.threshold],
       );
     }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
+  it.effect(
+    "reads the live session's context breakdown once per usage change, without double counting",
+    () =>
+      Effect.gen(function* () {
+        // The shape Claude Code 2.1.321 answers `get_context_usage` with in summary mode.
+        const response = {
+          categories: [
+            {
+              id: "system_prompt",
+              name: "System prompt",
+              tokens: 3_100,
+              color: "promptBorder",
+              kind: "used",
+            },
+            {
+              id: "system_tools",
+              name: "System tools",
+              tokens: 12_400,
+              color: "inactive",
+              kind: "used",
+            },
+            {
+              id: "mcp_tools",
+              name: "MCP tools",
+              tokens: 1_600,
+              color: "cyan_FOR_SUBAGENTS_ONLY",
+              kind: "used",
+            },
+            {
+              id: "mcp_tools_deferred",
+              name: "MCP tools (deferred)",
+              tokens: 9_000,
+              color: "inactive",
+              isDeferred: true,
+              kind: "deferred",
+            },
+            {
+              id: "custom_agents",
+              name: "Custom agents",
+              tokens: 700,
+              color: "permission",
+              kind: "used",
+            },
+            { id: "skills", name: "Skills", tokens: 2_300, color: "warning", kind: "used" },
+            {
+              id: "messages",
+              name: "Messages",
+              tokens: 38_500,
+              color: "purple_FOR_SUBAGENTS_ONLY",
+              kind: "used",
+            },
+            { name: "Plugin rows a newer CLI adds", tokens: 400, color: "inactive", kind: "used" },
+            {
+              id: "free_space",
+              name: "Free space",
+              tokens: 108_400,
+              color: "promptBorder",
+              kind: "free",
+            },
+            {
+              id: "autocompact_buffer",
+              name: "Autocompact buffer",
+              tokens: 33_000,
+              color: "inactive",
+              kind: "buffer",
+            },
+          ],
+          totalTokens: 58_600,
+          maxTokens: 200_000,
+          rawMaxTokens: 200_000,
+          percentage: 29,
+          gridRows: [],
+          model: "claude-opus-5-5",
+          memoryFiles: [{ path: "/secret/CLAUDE.md", type: "Project", tokens: 0 }],
+          mcpTools: [],
+          agents: [],
+          autoCompactThreshold: 167_000,
+          isAutoCompactEnabled: true,
+          messageBreakdown: {
+            toolCallTokens: 6_000,
+            toolResultTokens: 21_000,
+            attachmentTokens: 0,
+            assistantMessageTokens: 7_000,
+            userMessageTokens: 4_500,
+            redirectedContextTokens: 0,
+            unattributedTokens: 0,
+            toolCallsByType: [{ name: "Read", callTokens: 6_000, resultTokens: 21_000 }],
+            attachmentsByType: [],
+          },
+          apiUsage: null,
+        } satisfies ClaudeSdk.SDKControlGetContextUsageResponse;
+        let reads = 0;
+        const h = yield* makeClaudeHarness({
+          query: {
+            contextUsage: Effect.sync(() => {
+              reads += 1;
+              return response;
+            }),
+          },
+        });
+        const contextUsage = h.runtime.contextUsage!;
+        assert.isNull(yield* contextUsage({ providerThread: h.providerThread }));
+
+        yield* h.startTurn("Read the repo.");
+        const usage = {
+          input_tokens: 58_000,
+          output_tokens: 600,
+          cache_creation_input_tokens: 0,
+          cache_read_input_tokens: 0,
+        };
+        yield* h.claude.emitAndWait(F.assistantText("Reading.", { messageId: "msg_1", usage }));
+        const expected = {
+          totalTokens: 58_600,
+          maxTokens: 200_000,
+          autoCompactThreshold: 167_000,
+          categories: [
+            { id: "system_prompt", tokens: 3_100 },
+            { id: "tools", tokens: 14_000 },
+            { id: "skills_and_agents", tokens: 3_000 },
+            { id: "tool_calls", tokens: 27_000 },
+            { id: "messages", tokens: 11_500 },
+            { id: "free_space", tokens: 108_400 },
+          ],
+        } satisfies OrchestrationV2ContextUsage;
+        const providerThread = h.lastProviderThread();
+        assert.deepEqual(yield* contextUsage({ providerThread }), expected);
+        assert.deepEqual(yield* contextUsage({ providerThread }), expected);
+        assert.equal(reads, 1);
+
+        yield* h.claude.emitAndWait(F.assistantText("More.", { messageId: "msg_2", usage }));
+        yield* contextUsage({ providerThread });
+        assert.equal(reads, 2);
+        assert.isNull(
+          yield* contextUsage({
+            providerThread: {
+              ...providerThread,
+              nativeThreadRef: { ...providerThread.nativeThreadRef!, nativeId: "other-session" },
+            },
+          }),
+        );
+        assert.equal(reads, 2);
+      }).pipe(Effect.provide(layerAdapterTest)),
   );
 
   it.effect(

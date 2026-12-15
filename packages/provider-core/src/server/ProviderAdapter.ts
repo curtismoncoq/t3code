@@ -1,4 +1,7 @@
-import type { OrchestrationV2HistoricalMessage } from "@t3tools/contracts";
+import type {
+  OrchestrationV2ContextUsage,
+  OrchestrationV2HistoricalMessage,
+} from "@t3tools/contracts";
 import {
   type AgentFeedbackMode,
   ChatAttachment,
@@ -925,6 +928,13 @@ export interface ProviderAdapterV2SessionRuntime {
    * leaves `autoCompactThreshold` out. Only background compaction reads it.
    */
   readonly compactionThreshold?: (nativeThreadId: string) => Effect.Effect<number | undefined>;
+  /**
+   * What fills the live session's context window, read on demand from the running process
+   * without a model turn or a new process. Null when no live session matches the provider thread.
+   */
+  readonly contextUsage?: (input: {
+    readonly providerThread: OrchestrationV2ProviderThread;
+  }) => Effect.Effect<OrchestrationV2ContextUsage | null>;
   /** Best effort removal of a copy that will not be applied. */
   readonly discardPreparedCompaction?: (
     prepared: ProviderAdapterV2PreparedCompaction,

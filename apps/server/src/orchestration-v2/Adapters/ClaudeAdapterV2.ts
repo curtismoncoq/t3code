@@ -76,6 +76,7 @@ import {
   type SpawnedProcess as ClaudeSpawnedProcess,
   type SDKAssistantMessage,
   type SDKAPIRetryMessage,
+  type SDKControlGetContextUsageResponse,
   type SDKMessage,
   type SDKRateLimitInfo,
   type SDKResultMessage,
@@ -138,6 +139,7 @@ import {
   type OrchestrationV2UserInputQuestion,
   type OrchestrationV2Subagent,
   type OrchestrationV2AppThread,
+  type OrchestrationV2ContextUsage,
   type OrchestrationV2SubagentWorkflow,
   type OrchestrationV2WorkflowRunHandles,
   type OrchestrationV2TurnItem,
@@ -327,6 +329,75 @@ function claudeAutoCompactThreshold(autoCompactWindow: string, maxTokens: number
   return windowTokens > 0 && (maxTokens === null || windowTokens < maxTokens)
     ? { autoCompactThreshold: windowTokens - CLAUDE_AUTO_COMPACT_RESERVE_TOKENS }
     : {};
+}
+
+type ClaudeContextCategoryId = OrchestrationV2ContextUsage["categories"][number]["id"];
+
+const CLAUDE_CONTEXT_CATEGORY_GROUPS: Partial<
+  Record<
+    NonNullable<SDKControlGetContextUsageResponse["categories"][number]["id"]>,
+    ClaudeContextCategoryId
+  >
+> = {
+  system_prompt: "system_prompt",
+  system_tools: "tools",
+  mcp_tools: "tools",
+  mcp_instructions: "tools",
+  memory_files: "memory_files",
+  skills: "skills_and_agents",
+  custom_agents: "skills_and_agents",
+  messages: "messages",
+  free_space: "free_space",
+};
+
+const CLAUDE_CONTEXT_CATEGORY_ORDER: ReadonlyArray<ClaudeContextCategoryId> = [
+  "system_prompt",
+  "tools",
+  "memory_files",
+  "skills_and_agents",
+  "tool_calls",
+  "messages",
+  "free_space",
+];
+
+/**
+ * Groups Claude's /context rows by their stable id; deferred tool schemas, compaction buffers and
+ * rows an older or newer CLI names differently are left out, so nothing is counted twice.
+ */
+function claudeContextUsage(
+  response: SDKControlGetContextUsageResponse,
+): OrchestrationV2ContextUsage {
+  const totals = new Map<ClaudeContextCategoryId, number>();
+  for (const category of response.categories) {
+    if (category.kind !== "used" && category.kind !== "free") continue;
+    const id = category.id === undefined ? undefined : CLAUDE_CONTEXT_CATEGORY_GROUPS[category.id];
+    const tokens = optionalClaudeUsageTokenCount(category.tokens);
+    if (id === undefined || tokens === undefined) continue;
+    totals.set(id, (totals.get(id) ?? 0) + tokens);
+  }
+  const messages = totals.get("messages");
+  const breakdown = response.messageBreakdown;
+  if (messages !== undefined && breakdown !== undefined) {
+    const toolTokens = Math.min(
+      messages,
+      (optionalClaudeUsageTokenCount(breakdown.toolCallTokens) ?? 0) +
+        (optionalClaudeUsageTokenCount(breakdown.toolResultTokens) ?? 0),
+    );
+    totals.set("tool_calls", toolTokens);
+    totals.set("messages", messages - toolTokens);
+  }
+  const threshold = response.isAutoCompactEnabled
+    ? optionalClaudeUsageTokenCount(response.autoCompactThreshold)
+    : undefined;
+  return {
+    totalTokens: optionalClaudeUsageTokenCount(response.totalTokens) ?? 0,
+    maxTokens: optionalClaudeUsageTokenCount(response.maxTokens) ?? 0,
+    autoCompactThreshold: threshold !== undefined && threshold > 0 ? threshold : null,
+    categories: CLAUDE_CONTEXT_CATEGORY_ORDER.flatMap((id) => {
+      const tokens = totals.get(id) ?? 0;
+      return tokens > 0 ? [{ id, tokens }] : [];
+    }),
+  };
 }
 
 function optionalClaudeUsageTokenCount(value: unknown): number | undefined {
@@ -1000,6 +1071,11 @@ export interface ClaudeAgentSdkQuerySession {
   }) => Effect.Effect<unknown, ClaudeAgentSdkQueryRunnerError>;
   /** Where Claude auto-compacts this session, or undefined with auto-compaction off. */
   readonly autoCompactThreshold?: Effect.Effect<number | undefined, ClaudeAgentSdkQueryRunnerError>;
+  /** Claude's /context breakdown, estimated locally from the last response without API calls. */
+  readonly contextUsage?: Effect.Effect<
+    SDKControlGetContextUsageResponse,
+    ClaudeAgentSdkQueryRunnerError
+  >;
   readonly listPermissionRules: Effect.Effect<
     ReadonlyArray<ClaudePermissionRule>,
     ClaudeAgentSdkQueryRunnerError
@@ -2445,6 +2521,10 @@ export const layerQueryRunner: Layer.Layer<
             catch: (cause) => queryRunnerError(cause, "callMcpTool"),
           }),
         // The summary answers from the last response and local estimates, without API calls.
+        contextUsage: Effect.tryPromise({
+          try: () => queryRuntime.getContextUsage({ detail: "summary" }),
+          catch: (cause) => queryRunnerError(cause, "getContextUsage"),
+        }),
         autoCompactThreshold: Effect.tryPromise({
           try: () => queryRuntime.getContextUsage({ detail: "summary" }),
           catch: (cause) => queryRunnerError(cause, "getContextUsage"),
@@ -7280,6 +7360,16 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
         // session once per turn. Only background compaction uses it: token usage leaves it out.
         const autoCompactThresholds = new Map<string, number>();
         const autoCompactThresholdReads = new WeakSet<ActiveClaudeTurnContext>();
+        // Bumped on every context measurement, so a breakdown is read again only after usage moved.
+        let contextUsageRevision = 0;
+        let contextUsageCache:
+          | {
+              readonly query: ClaudeAgentSdkQuerySession;
+              readonly nativeThreadId: string;
+              readonly revision: number;
+              readonly usage: OrchestrationV2ContextUsage;
+            }
+          | undefined;
         const goalCheckedTurns = new Set<string>();
         // Background subagents can finish after root settlement; retain their registry for wake evidence and hydration.
         const sessionSubagentsByTaskId = yield* Ref.make(new Map<string, ActiveClaudeSubagent>());
@@ -7872,6 +7962,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             if (tokenUsage.inputTokens <= 0) return;
             context.compactionTokens = undefined;
           }
+          contextUsageRevision += 1;
           // Marked before any await, so concurrent usage updates start one read.
           if (!("autoCompactThreshold" in tokenUsage) && !autoCompactThresholdReads.has(context)) {
             autoCompactThresholdReads.add(context);
@@ -17369,6 +17460,41 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           prepareCompaction,
           applyPreparedCompaction,
           discardPreparedCompaction,
+          contextUsage: Effect.fn("ClaudeAdapterV2.contextUsage")(function* ({ providerThread }) {
+            const live = yield* Ref.get(queryContext);
+            const nativeThreadId = providerThread.nativeThreadRef?.nativeId;
+            // Only the running process answers; reading never opens one.
+            if (
+              live === null ||
+              nativeThreadId === undefined ||
+              live.nativeThreadId !== nativeThreadId ||
+              live.query.contextUsage === undefined
+            ) {
+              return null;
+            }
+            const cached = contextUsageCache;
+            if (
+              cached?.query === live.query &&
+              cached.nativeThreadId === nativeThreadId &&
+              cached.revision === contextUsageRevision
+            ) {
+              return cached.usage;
+            }
+            const revision = contextUsageRevision;
+            // A compacting or busy CLI can hold the control reply; the caller falls back to totals.
+            const response = yield* live.query.contextUsage.pipe(
+              Effect.timeout("5 seconds"),
+              Effect.option,
+            );
+            if (Option.isNone(response)) return null;
+            const usage = claudeContextUsage(response.value);
+            const current = yield* Ref.get(queryContext);
+            if (current?.query !== live.query || current.nativeThreadId !== nativeThreadId) {
+              return null;
+            }
+            contextUsageCache = { query: live.query, nativeThreadId, revision, usage };
+            return usage;
+          }),
           compactionThreshold: (nativeThreadId: string) =>
             backgroundCompactionEnabled.pipe(
               Effect.map((enabled) =>
