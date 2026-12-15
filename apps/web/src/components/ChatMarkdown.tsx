@@ -119,9 +119,12 @@ import {
   revealInFileExplorerLabelForOs,
 } from "./preview/fileExplorerLabel";
 import {
+  isMacControlClick,
   resolveExternalWebLinkHost,
+  resolvePaneLinkPlacement,
   showExternalLinkContextMenu,
 } from "./chat/externalLinkContextMenu";
+import { usePaneLinkOpener } from "./chat/usePaneLinkOpener";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 import { Button } from "./ui/button";
 import { stackedThreadToast, toastManager } from "./ui/toast";
@@ -152,7 +155,6 @@ import {
   resolveMarkdownFileHostPath,
 } from "../markdownFileHostPath";
 import { isElectron } from "../env";
-import { readLocalApi } from "../localApi";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { hostEnvironmentIdAtom, primaryEnvironmentIdAtom } from "../state/primaryEnvironment";
 import { cn } from "../lib/utils";
@@ -873,6 +875,7 @@ function useChatMarkdownState(
     if (!readEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope)) return;
     await pullRequestLinking.changeLink(threadRef, href, linked);
   };
+  const paneLinks = usePaneLinkOpener();
   const openExternalLinkInPreview = (url: string) => {
     if (!threadRef || !canOperatePreview) {
       return Promise.resolve(
@@ -1222,6 +1225,7 @@ function useChatMarkdownState(
     openDeferredMarkdownLink,
     openExternalLink,
     openExternalLinkInPreview,
+    paneLinks,
     openMarkdownMedia,
     projects,
     issueProjects,
@@ -1443,6 +1447,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
       linkTargetPreference,
       openExternalLink,
       openExternalLinkInPreview,
+      paneLinks,
       projects,
       issueProjects,
       issueTrackers,
@@ -1569,6 +1574,21 @@ const CHAT_MARKDOWN_COMPONENTS = {
               : undefined;
       const canOpenInPreview =
         canOperatePreview && Boolean(threadRef && isPreviewAvailableFor(threadRef.environmentId));
+      const openFromPane = (target: string, where: "here" | "beside") => {
+        void paneLinks
+          ?.open(target, where, () => openExternalLink(target))
+          .catch((cause: unknown) =>
+            reportMarkdownActionFailure({ operation: "open-link-in-preview", target }, cause),
+          );
+      };
+      const panePlacement = (event: React.MouseEvent) =>
+        paneLinks && faviconHost !== null
+          ? resolvePaneLinkPlacement({
+              event,
+              preference: linkTargetPreference,
+              canOpenInApp: canOpenInPreview && paneLinks.available(),
+            })
+          : null;
       const linkChildren = <MarkdownLinkContext value>{children}</MarkdownLinkContext>;
       const link = (
         <a
@@ -1623,6 +1643,11 @@ const CHAT_MARKDOWN_COMPONENTS = {
               );
               return;
             }
+            // The context menu handler opens macOS Control-clicks; never open them twice.
+            if (href && faviconHost !== null && paneLinks && isMacControlClick(event)) {
+              event.preventDefault();
+              return;
+            }
             if (
               !href ||
               openChangeRequestLink(event, href, undefined, environmentId ?? undefined) ||
@@ -1631,7 +1656,15 @@ const CHAT_MARKDOWN_COMPONENTS = {
               return;
             }
             if (event.defaultPrevented) return;
+            const placement = panePlacement(event);
+            if (placement === "beside" || placement === "here") {
+              event.preventDefault();
+              event.stopPropagation();
+              openFromPane(href, placement);
+              return;
+            }
             if (
+              placement === "system" ||
               resolveLinkTarget({
                 url: href,
                 event,
@@ -1682,9 +1715,14 @@ const CHAT_MARKDOWN_COMPONENTS = {
             if (!href || !faviconHost) return;
             event.preventDefault();
             event.stopPropagation();
-            const api = readLocalApi();
-            if (!api) return;
+            if (paneLinks && isMacControlClick(event)) {
+              const placement = panePlacement(event);
+              if (placement === "here") openFromPane(href, placement);
+              else void openExternalLink(href);
+              return;
+            }
             const source = contextMenuSourceOf(event);
+            const canOpenInApp = canOpenInPreview && (paneLinks?.available() ?? true);
             const threadLinkAction = !canOperateHost
               ? undefined
               : linkedThreadPullRequestFor(href) !== null
@@ -1694,11 +1732,18 @@ const CHAT_MARKDOWN_COMPONENTS = {
                   : "link-to-thread";
             void showExternalLinkContextMenu({
               href,
-              canOpenInPreview,
+              canOpenInApp,
+              // Pull request and issue links open their T3 panel on a plain click.
+              clickOpensInApp:
+                canOpenInApp &&
+                linkTargetPreference === "app" &&
+                pullRequestPreviewTarget === null &&
+                issuePreviewTarget === null,
               threadLinkAction,
               position: { x: event.clientX, y: event.clientY },
-              showContextMenu: (items, position) => api.contextMenu.show(items, position, source),
-              openInPreview: async (target) => {
+              source,
+              openInApp: async (target) => {
+                if (paneLinks) return openFromPane(target, "beside");
                 const result = await openExternalLinkInPreview(target);
                 if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
                   reportMarkdownActionFailure(
@@ -1707,6 +1752,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
                   );
                 }
               },
+              openHere: paneLinks ? async (target) => openFromPane(target, "here") : undefined,
               openExternal: (target) => openExternalLink(target),
               copyLink: (target) =>
                 writeTextToClipboard(target, {

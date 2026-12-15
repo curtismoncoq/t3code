@@ -84,6 +84,7 @@ import {
 import { isElectron } from "~/env";
 import type { DesktopPreviewOverlay } from "~/previewStateStore";
 import { linkedThreadTitle } from "~/linkedThreadSurface";
+import { focusedMainBrowserTabId } from "~/mainBrowserTabs";
 import { isPreviewFileSurface, type RightPanelSurface } from "~/rightPanelStore";
 import { cn } from "~/lib/utils";
 import { issueStatePresentation } from "~/components/issue/issuePresentation";
@@ -170,6 +171,7 @@ export interface RightPanelTabsProps {
   onCloseSurface: (surface: RightPanelSurface) => void;
   onCloseSelectedSurfaces: (surfaces: readonly RightPanelSurface[]) => void;
   /** Moves a subagent, side chat or linked thread tab to the main screen. */
+  onOpenBrowserInMainView?: ((tabId: string) => void) | undefined;
   onOpenInMainView?: (
     surface: Extract<RightPanelSurface, { kind: "thread" | "linked-thread" }>,
   ) => void;
@@ -711,7 +713,13 @@ function surfaceTitle(
   }
 }
 
-function PreviewFavicon({ capturedUrl, url }: { capturedUrl: string | null; url: string | null }) {
+export function PreviewFavicon({
+  capturedUrl,
+  url,
+}: {
+  capturedUrl: string | null;
+  url: string | null;
+}) {
   const publicProviderUrl = faviconUrlForOrigin(url, 32);
   return (
     <FaviconImage
@@ -730,7 +738,7 @@ function sameOrigin(left: string, right: string): boolean {
   }
 }
 
-function previewFaviconOf(
+export function previewFaviconOf(
   surface: RightPanelSurface,
   sessions: Readonly<Record<string, PreviewSessionSnapshot>>,
   desktopByTabId: Readonly<Record<string, DesktopPreviewOverlay>>,
@@ -1492,7 +1500,11 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
   // Forwarded from a focused browser page. Focusing the trigger here would let ChatView's
   // window-focus handler see a plain button and refocus the composer, closing the menu.
   const onMenuAction = useEffectEvent((action: string) => {
-    if (action === "rightPanel.new" && !addSurfaceMenuBlocked()) setAddSurfaceMenuOpen(true);
+    if (action !== "rightPanel.new" || addSurfaceMenuBlocked()) return;
+    // A main pane's page opens that pane's new tab menu instead.
+    const mainPage = focusedMainBrowserTabId(view.document);
+    if (mainPage && !props.surfaces.some((surface) => surface.id === "browser:" + mainPage)) return;
+    setAddSurfaceMenuOpen(true);
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes document keydown and the desktop menu action (forwarded from a focused browser page) for the new surface shortcut while the panel is open and can add a surface
   useEffect(() => {
@@ -1542,6 +1554,8 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     const menuOverlay = menuPreviewTabId ? (props.desktopByTabId[menuPreviewTabId] ?? null) : null;
     const menuMuted = menuOverlay?.audioMuted ?? false;
     if (surface.kind === "preview") {
+      if (menuPreviewTabId && props.onOpenBrowserInMainView && props.browserAvailable)
+        items.push({ id: "open-in-main-view", label: gt`Open in main view` });
       items.push({
         id: "duplicate",
         label: gt`Duplicate`,
@@ -1586,6 +1600,8 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     );
     switch (action) {
       case "open-in-main-view":
+        if (surface.kind === "preview" && menuPreviewTabId)
+          props.onOpenBrowserInMainView?.(menuPreviewTabId);
         if (surface.kind === "thread" || surface.kind === "linked-thread") {
           props.onOpenInMainView?.(surface);
         }

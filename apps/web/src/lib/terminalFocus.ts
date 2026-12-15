@@ -4,7 +4,7 @@ import type { ScopedThreadRef } from "@t3tools/contracts";
 import { selectThreadRightPanelState, useRightPanelStore } from "../rightPanelStore";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
 
-export type TerminalFocusOwner = "drawer" | "right-panel";
+export type TerminalFocusOwner = "drawer" | "right-panel" | "main";
 
 /** `doc` is the window to ask about: each thread pop-out has its own focus. */
 export function getTerminalFocusOwner(doc: Document = document): TerminalFocusOwner | null {
@@ -12,7 +12,7 @@ export function getTerminalFocusOwner(doc: Document = document): TerminalFocusOw
   if (!(activeElement instanceof HTMLElement)) return null;
   if (!activeElement.isConnected) return null;
   const owner = activeElement.closest<HTMLElement>("[data-terminal-owner]")?.dataset.terminalOwner;
-  if (owner === "drawer" || owner === "right-panel") return owner;
+  if (owner === "drawer" || owner === "right-panel" || owner === "main") return owner;
   return null;
 }
 

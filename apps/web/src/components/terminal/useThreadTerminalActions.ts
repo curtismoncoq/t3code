@@ -1,9 +1,10 @@
+import { mainTerminalIds, useMainTerminals } from "~/mainTerminalTabs";
 import {
   AuthTerminalOperateScope,
   AuthTerminalReadScope,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
-import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import { scopedThreadKey, scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime";
 import { projectScriptCwd, projectScriptRuntimeEnv } from "@t3tools/shared/projectScripts";
 import { nextTerminalId } from "@t3tools/shared/terminalLabels";
@@ -61,6 +62,9 @@ export function useThreadTerminalActions(threadRef: ScopedThreadRef | null) {
     const ids = new Set([
       ...(knownSessions ?? []).map((session) => session.target.terminalId),
       ...drawerTerminalIds,
+      ...(threadRef
+        ? mainTerminalIds(scopedThreadKey(threadRef), useMainTerminals.getState().tabs)
+        : []),
       ...panelSurfaces.flatMap((surface) =>
         surface.kind === "terminal" ? surface.terminalIds : [],
       ),

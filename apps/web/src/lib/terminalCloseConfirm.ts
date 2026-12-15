@@ -14,6 +14,7 @@ export function isTerminalCloseConfirmPending(view: Window): boolean {
 export async function confirmTerminalClose(
   labels: readonly [string, ...string[]],
   view: Window,
+  required = false,
 ): Promise<boolean> {
   pendingConfirmations.set(view, (pendingConfirmations.get(view) ?? 0) + 1);
   try {
@@ -25,7 +26,7 @@ export async function confirmTerminalClose(
       // If saved settings cannot be read, keep the destructive confirmation.
     }
     if (view.closed) return false;
-    if (!shouldConfirm) return true;
+    if (!shouldConfirm && !required) return true;
     return (
       (await requestConfirmDialog(
         labels.length === 1

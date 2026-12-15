@@ -1,3 +1,6 @@
+import { mainTerminalIds, useMainTerminals } from "./mainTerminalTabs";
+import { nextTerminalId } from "@t3tools/shared/terminalLabels";
+import { randomUUID } from "./lib/utils";
 import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { type ScopedThreadRef } from "@t3tools/contracts";
 import { create } from "zustand";
@@ -585,6 +588,9 @@ function forgetObservedTerminalId(
 }
 
 interface TerminalUiStateStoreState {
+  drawerOpenByWorkspace: Record<string, boolean>;
+  drawerHeightByWorkspace: Record<string, number>;
+  setWorkspaceDrawerHeight: (workspace: string, height: number) => void;
   serverObservationsByThreadKey: Record<string, TerminalServerObservation>;
   terminalUiStateByThreadKey: Record<string, ThreadTerminalUiState>;
   suppressedTerminalIdsByThreadKey: Record<string, string[]>;
@@ -689,6 +695,14 @@ export const useTerminalUiStateStore = create<TerminalUiStateStoreState>()(
       };
 
       return {
+        drawerOpenByWorkspace: {},
+        drawerHeightByWorkspace: {},
+        setWorkspaceDrawerHeight: (workspace, height) => {
+          if (!Number.isFinite(height) || height <= 0) return;
+          set((state) => ({
+            drawerHeightByWorkspace: { ...state.drawerHeightByWorkspace, [workspace]: height },
+          }));
+        },
         terminalUiStateByThreadKey: {},
         serverObservationsByThreadKey: {},
         suppressedTerminalIdsByThreadKey: {},
@@ -834,6 +848,8 @@ export const useTerminalUiStateStore = create<TerminalUiStateStoreState>()(
       storage: createJSONStorage(createTerminalUiStateStorage),
       migrate: migratePersistedTerminalUiStateStoreState,
       partialize: (state) => ({
+        drawerOpenByWorkspace: state.drawerOpenByWorkspace,
+        drawerHeightByWorkspace: state.drawerHeightByWorkspace,
         terminalUiStateByThreadKey: state.terminalUiStateByThreadKey,
         serverObservationsByThreadKey: Object.fromEntries(
           Object.entries(state.serverObservationsByThreadKey).filter(
@@ -844,3 +860,35 @@ export const useTerminalUiStateStore = create<TerminalUiStateStoreState>()(
     },
   ),
 );
+
+// Only activate the incoming drawer. Opening every hidden thread would start terminal sessions.
+export function bindWorkspaceDrawer(workspace: string, ref: ScopedThreadRef) {
+  const key = terminalThreadKey(ref);
+  const state = useTerminalUiStateStore.getState();
+  const open = state.drawerOpenByWorkspace[workspace];
+  const visible = state.terminalUiStateByThreadKey[key]?.terminalOpen ?? false;
+  function remember(value: boolean) {
+    useTerminalUiStateStore.setState((current) => ({
+      drawerOpenByWorkspace: { ...current.drawerOpenByWorkspace, [workspace]: value },
+    }));
+  }
+  if (open === undefined) remember(visible);
+  else if (open !== visible) {
+    const reserved = mainTerminalIds(key, useMainTerminals.getState().tabs);
+    if (
+      open &&
+      reserved.includes(DEFAULT_THREAD_TERMINAL_ID) &&
+      !state.terminalUiStateByThreadKey[key]?.terminalIds.length
+    )
+      state.ensureTerminal(ref, nextTerminalId(reserved, randomUUID()), { open: true });
+    else state.setTerminalOpen(ref, open);
+  }
+  return useTerminalUiStateStore.subscribe((next, prev) => {
+    const value = next.terminalUiStateByThreadKey[key]?.terminalOpen ?? false;
+    if (
+      value !== (prev.terminalUiStateByThreadKey[key]?.terminalOpen ?? false) &&
+      value !== next.drawerOpenByWorkspace[workspace]
+    )
+      remember(value);
+  });
+}

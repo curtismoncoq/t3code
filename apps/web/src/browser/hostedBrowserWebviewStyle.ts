@@ -24,12 +24,21 @@ const PARKED_BROWSER_WEBVIEW_OPACITY = 0.01;
 export function resolveHostedBrowserWebviewWrapperStyle(input: {
   readonly active: boolean;
   readonly renderingActive: boolean;
+  readonly pointerEventsDisabled?: boolean;
   readonly cornerRadius?: number;
   readonly zIndex?: number;
   readonly rect: BrowserSurfaceRect | null;
   readonly hiddenSize: HostedBrowserWebviewSize;
 }): HostedBrowserWebviewWrapperStyle {
-  const { active, cornerRadius = 0, hiddenSize, rect, renderingActive, zIndex = 30 } = input;
+  const {
+    active,
+    cornerRadius = 0,
+    hiddenSize,
+    pointerEventsDisabled = false,
+    rect,
+    renderingActive,
+    zIndex = 30,
+  } = input;
   if (active && rect) {
     return {
       left: rect.x,
@@ -37,7 +46,7 @@ export function resolveHostedBrowserWebviewWrapperStyle(input: {
       width: rect.width,
       height: rect.height,
       zIndex,
-      pointerEvents: "auto",
+      pointerEvents: pointerEventsDisabled ? "none" : "auto",
       ...(cornerRadius > 0 ? { borderRadius: cornerRadius } : {}),
     };
   }

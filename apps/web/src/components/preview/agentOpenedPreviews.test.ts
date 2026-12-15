@@ -1,6 +1,13 @@
+import {
+  browserKey,
+  placeMainBrowser,
+  rebindMainBrowser,
+  useMainBrowsers,
+} from "~/mainBrowserTabs";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   type DeviceServiceState,
+  INCOGNITO_BROWSER_PROFILE_ID,
   type EnvironmentId,
   type PreviewSessionSnapshot,
   type ServerConfig,
@@ -82,6 +89,7 @@ const deviceState = (input: {
 const floating = { sheetLayout: false, autoShowFloatingPreview: true };
 
 function setup() {
+  useMainBrowsers.setState({ tabs: {} });
   resetPreviewStateForTests();
   resetDeviceSessionBaselinesForTests();
   usePreviewMiniPlayerStore.setState({ byThreadKey: {} });
@@ -206,30 +214,34 @@ describe("revealServerTabs", () => {
     return source?.kind === "browser" ? source.tabId : null;
   };
 
-  it("floats revealed tabs, and only forced ones when floating previews are off", () => {
+  it("places revealed pages in the workspace even with floating previews off", () => {
     setup();
     revealServerTabs(ref, [tab("tab_plain")], { autoShowFloatingPreview: false });
     expect(floatingTabId()).toBeNull();
     revealServerTabs(ref, [tab("tab_forced", true)], { autoShowFloatingPreview: false });
-    expect(floatingTabId()).toBe("tab_forced");
+    expect(floatingTabId()).toBeNull();
+    expect(Object.values(useMainBrowsers.getState().tabs).map((t) => t.tabId)).toEqual([
+      "tab_plain",
+      "tab_forced",
+    ]);
   });
 
-  it("floats a revealed tab that is only in the closed panel", () => {
+  it("moves a revealed page from a closed panel to the workspace", () => {
     setup();
     useRightPanelStore.getState().openBrowser(ref, "tab_a");
     useRightPanelStore.getState().close(ref);
     revealServerTabs(ref, [tab("tab_a", false)], { autoShowFloatingPreview: true });
-    expect(floatingTabId()).toBe("tab_a");
+    expect(floatingTabId()).toBeNull();
+    expect(useMainBrowsers.getState().tabs[browserKey(ref, "tab_a")]?.unread).toBe(true);
   });
 
-  it("ends the float of a tab a forced reveal docks in the panel", () => {
+  it("does not steal focus from an open panel on a forced reveal", () => {
     setup();
     useRightPanelStore.getState().openBrowser(ref, "tab_a");
     useRightPanelStore.getState().openBrowser(ref, "tab_b");
-    usePreviewMiniPlayerStore.getState().open(ref, browserMiniPlayerSource("tab_a"));
     revealServerTabs(ref, [tab("tab_a", true)], { autoShowFloatingPreview: true });
     expect(useRightPanelStore.getState().byThreadKey[threadKey]?.activeSurfaceId).toBe(
-      "browser:tab_a",
+      "browser:tab_b",
     );
     expect(floatingTabId()).toBeNull();
   });
@@ -386,7 +398,7 @@ describe("startAgentOpenedPreviews", () => {
       .byThreadKey[threadKeyToRead]?.surfaces.filter((surface) => surface.kind === "preview")
       .map((surface) => surface.id);
 
-  it("treats the first list as a baseline and floats tabs opened later", () => {
+  it("treats the first list as a baseline and places newly revealed pages only in the workspace", () => {
     using _following = following();
     reconcilePreviewServerSessions(ref, {
       sessions: [serverTab({ tabId: "tab_restored" })],
@@ -406,7 +418,10 @@ describe("startAgentOpenedPreviews", () => {
       serverEpoch,
       revision: 2,
     });
-    expect(floatingTabId()).toBe("tab_agent");
+    expect(floatingTabId()).toBeNull();
+    expect(browserTabs()).toEqual(["browser:tab_restored"]);
+    expect(useMainBrowsers.getState().tabs[browserKey(ref, "tab_agent")]?.unread).toBe(true);
+    expect(panelBrowserTabId(readThreadPreviewState(ref), null, ref)).toBe("tab_restored");
   });
 
   it("reveals an existing tab only for a new reveal request", () => {
@@ -426,9 +441,9 @@ describe("startAgentOpenedPreviews", () => {
       updatedAt: "2026-01-01T00:00:02.000Z",
     });
     expect(useRightPanelStore.getState().byThreadKey[threadKey]?.activeSurfaceId).toBe(
-      "browser:tab_a",
+      "browser:tab_b",
     );
-    expect(readThreadPreviewState(ref).activeTabId).toBe("tab_a");
+    expect(readThreadPreviewState(ref).activeTabId).toBe("tab_b");
   });
 
   it("makes the tab the panel falls back to the active preview when the server closes its tab", () => {
@@ -466,7 +481,7 @@ describe("startAgentOpenedPreviews", () => {
     expect(floatingTabId()).toBeNull();
   });
 
-  it("follows background threads and closes the floating browser when its session ends", () => {
+  it("follows background threads and closes the workspace browser when its session ends", () => {
     using _following = following();
     const other = scopeThreadRef("env-1" as EnvironmentId, ThreadId.make("thread-2"));
     reconcilePreviewServerSessions(other, {
@@ -487,7 +502,7 @@ describe("startAgentOpenedPreviews", () => {
       serverEpoch,
       revision: 2,
     });
-    expect(floatingTabId()).toBe("tab_a");
+    expect(useMainBrowsers.getState().tabs[browserKey(ref, "tab_a")]).toBeDefined();
     applyPreviewServerEvent(ref, {
       type: "closed",
       threadId: "thread-1",
@@ -496,7 +511,49 @@ describe("startAgentOpenedPreviews", () => {
       serverEpoch,
       revision: 3,
     });
-    expect(floatingTabId()).toBeNull();
+    expect(useMainBrowsers.getState().tabs[browserKey(ref, "tab_a")]).toBeUndefined();
+  });
+
+  it("keeps a workspace browser's page through a server restart and reopens it in place", () => {
+    using _following = following();
+    reconcilePreviewServerSessions(ref, { sessions: [], serverEpoch, revision: 1 });
+    const key = placeMainBrowser(ref, "tab_a");
+    const page = { url: "http://localhost:5173/", epoch: serverEpoch };
+    reconcilePreviewServerSessions(ref, { sessions: [serverTab()], serverEpoch, revision: 2 });
+    expect(useMainBrowsers.getState().tabs[key]?.restore).toEqual(page);
+
+    reconcilePreviewServerSessions(ref, { sessions: [], serverEpoch: "server-b", revision: 1 });
+    expect(useMainBrowsers.getState().tabs[key]?.restore).toEqual(page);
+
+    // The reopened session can reach the panel before its open call returns.
+    reconcilePreviewServerSessions(ref, {
+      sessions: [serverTab({ tabId: "tab_new", reveal: false })],
+      serverEpoch: "server-b",
+      revision: 2,
+    });
+    rebindMainBrowser(ref, key, "tab_new");
+    expect(useMainBrowsers.getState().tabs).toEqual({
+      [key]: expect.objectContaining({ tabId: "tab_new", restore: { ...page, epoch: "server-b" } }),
+    });
+    expect(browserTabs() ?? []).toEqual([]);
+
+    // A session that ends on the same server is closed, not reopened.
+    reconcilePreviewServerSessions(ref, { sessions: [], serverEpoch: "server-b", revision: 3 });
+    expect(useMainBrowsers.getState().tabs).toEqual({});
+  });
+
+  it("never remembers an incognito page", () => {
+    using _following = following();
+    reconcilePreviewServerSessions(ref, { sessions: [], serverEpoch, revision: 1 });
+    const key = placeMainBrowser(ref, "tab_a");
+    reconcilePreviewServerSessions(ref, {
+      sessions: [serverTab({ profileId: INCOGNITO_BROWSER_PROFILE_ID })],
+      serverEpoch,
+      revision: 2,
+    });
+    expect(useMainBrowsers.getState().tabs[key]?.restore).toBeUndefined();
+    reconcilePreviewServerSessions(ref, { sessions: [], serverEpoch: "server-b", revision: 1 });
+    expect(useMainBrowsers.getState().tabs).toEqual({});
   });
 
   describe("a popup tab that closes itself", () => {

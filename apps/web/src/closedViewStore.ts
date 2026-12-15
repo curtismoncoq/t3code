@@ -14,19 +14,28 @@ import { createMemoryStorage, resolveStorage } from "./lib/storage";
 import { randomUUID } from "./lib/utils";
 import { decodeThreadSurface, type RightPanelSurface } from "./rightPanelStore";
 
+const HISTORY_LIMIT = 20;
+
 export type ClosedView =
+  | { kind: "agent-tab"; threadRef: ScopedThreadRef }
   | {
       kind: "panel-tab";
       threadRef: ScopedThreadRef;
       surface: Exclude<RightPanelSurface, { kind: "terminal" }>;
     }
-  | { kind: "browser"; threadRef: ScopedThreadRef; snapshot: PreviewSessionSnapshot };
+  | {
+      kind: "browser";
+      main?: boolean;
+      threadRef: ScopedThreadRef;
+      snapshot: PreviewSessionSnapshot;
+    };
 
 export type ClosedViewEntry = ClosedView & { id: string };
 
 interface ClosedViewStoreState {
   entries: ClosedViewEntry[];
   remember: (view: ClosedView) => string;
+  rememberAgentTabs: (refs: readonly ScopedThreadRef[]) => void;
   defer: (id: string) => void;
   remove: (id: string) => void;
   forget: (view: ClosedView) => void;
@@ -40,6 +49,8 @@ const sameTarget = (entry: ClosedViewEntry, view: ClosedView): boolean => {
     return false;
   }
   switch (entry.kind) {
+    case "agent-tab":
+      return true;
     case "panel-tab":
       return view.kind === "panel-tab" && entry.surface.id === view.surface.id;
     case "browser":
@@ -57,6 +68,7 @@ const isAttachment = Schema.is(ChatFileAttachment);
 const isClosedViewEntry = (entry: unknown): entry is ClosedViewEntry => {
   const view = entry as ClosedViewEntry | null;
   if (!view || typeof view.id !== "string" || !isThreadRef(view.threadRef)) return false;
+  if (view.kind === "agent-tab") return true;
   if (view.kind === "browser") return isSnapshot(view.snapshot);
   if (view.kind !== "panel-tab") return false;
   const surface = view.surface;
@@ -141,9 +153,23 @@ export const useClosedViewStore = create<ClosedViewStoreState>()(
           entries: [
             { ...view, id },
             ...state.entries.filter((entry) => !sameTarget(entry, view)),
-          ].slice(0, 20),
+          ].slice(0, HISTORY_LIMIT),
         }));
         return id;
+      },
+      rememberAgentTabs: (refs) => {
+        const closed = new Set(refs.map(scopedThreadKey));
+        set((state) => ({
+          entries: [
+            ...refs
+              .slice(0, HISTORY_LIMIT)
+              .map((threadRef) => ({ kind: "agent-tab" as const, threadRef, id: randomUUID() })),
+            ...state.entries.filter(
+              (entry) =>
+                entry.kind !== "agent-tab" || !closed.has(scopedThreadKey(entry.threadRef)),
+            ),
+          ].slice(0, HISTORY_LIMIT),
+        }));
       },
       defer: (id) =>
         set((state) => {

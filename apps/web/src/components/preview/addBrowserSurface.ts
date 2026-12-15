@@ -13,6 +13,7 @@ export async function addBrowserSurface<E>(input: {
   readonly threadRef: ScopedThreadRef;
   readonly openPreview: OpenPreviewMutation<E>;
   readonly profileId?: string | undefined;
+  readonly onCreated?: ((tabId: string) => void) | undefined;
   readonly duplicateFrom?: PreviewSessionSnapshot;
 }): Promise<AtomCommandResult<void, E | BrowserSettingsReadError>> {
   const source = input.duplicateFrom;
@@ -32,6 +33,7 @@ export async function addBrowserSurface<E>(input: {
         }),
   });
   return mapAtomCommandResult(result, (snapshot) => {
+    if (input.onCreated) return input.onCreated(snapshot.tabId);
     useRightPanelStore.getState().openBrowser(input.threadRef, snapshot.tabId);
     if (source) {
       const panels = useRightPanelStore.getState();

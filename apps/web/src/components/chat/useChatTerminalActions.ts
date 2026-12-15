@@ -464,6 +464,7 @@ export function useChatTerminalActions(input: ChatTerminalActionsInput) {
   } satisfies ChatShortcutCommands;
   return {
     shortcuts,
+    allocateTerminalId: terminalActions.allocateTerminalId,
     activatePanelTerminalStable,
     addTerminalContextToDraftStable,
     addTerminalSurfaceStable,

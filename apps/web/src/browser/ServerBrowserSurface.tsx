@@ -49,6 +49,7 @@ import { m } from "~/i18n/messages";
 import { cn } from "~/lib/utils";
 import { refreshPreviewStreamAccess, usePreviewStreamAccess } from "~/state/previewStream";
 import { observeResize } from "~/lib/observeResize";
+import { useBrowserSurfaceStore } from "./browserSurfaceStore";
 
 export interface ServerBrowserHandle {
   readonly navigate: (url: string) => void;
@@ -227,6 +228,9 @@ export function ServerBrowserSurface(props: {
   } = props;
   const gt = useGT();
   const resolve = useMessages();
+  const pointerEventsDisabled = useBrowserSurfaceStore(
+    (state) => state.pointerSuppressionCount > 0,
+  );
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const keySentRef = useRef(false);
@@ -958,7 +962,11 @@ export function ServerBrowserSurface(props: {
 
   return (
     <div
-      className={cn("relative flex flex-col overflow-hidden", className)}
+      className={cn(
+        "relative flex flex-col overflow-hidden",
+        pointerEventsDisabled && "pointer-events-none",
+        className,
+      )}
       data-server-browser-surface={tabId}
       onMouseUp={handleMouseUp}
     >

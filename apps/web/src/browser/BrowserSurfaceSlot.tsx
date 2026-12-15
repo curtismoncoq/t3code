@@ -1,5 +1,5 @@
 import { T } from "gt-react";
-import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { createContext, type ReactNode, use, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { Button } from "../components/ui/button";
@@ -13,6 +13,12 @@ import {
   useBrowserSurfaceStore,
 } from "./browserSurfaceStore";
 import { observeResize } from "../lib/observeResize";
+
+/**
+ * Bumped by a container that can move its content without resizing it (a pane swap between
+ * equal panes), so every slot inside re-presents at its new position.
+ */
+export const BrowserSurfaceLayoutContext = createContext<string | undefined>(undefined);
 
 interface BrowserSurfaceSlotProps {
   readonly tabId: string;
@@ -68,6 +74,7 @@ function MainWindowBrowserSurfaceSlot(props: BrowserSurfaceSlotProps) {
     fitSourceContent = false,
     children,
   } = props;
+  const containerLayout = use(BrowserSurfaceLayoutContext);
   const presentationRef = useRef({ visible, cornerRadius, zIndex });
   const updateRef = useRef<(() => void) | null>(null);
   const [lifted, setLifted] = useState<{ zIndex: number; container: Element } | null>(null);
@@ -147,6 +154,7 @@ function MainWindowBrowserSurfaceSlot(props: BrowserSurfaceSlotProps) {
     cornerRadius,
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- A layoutVersion bump means the slot moved without resizing, so it re-presents at the new position.
     layoutVersion,
+    containerLayout,
     visible,
     zIndex,
   ]);

@@ -1,5 +1,6 @@
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
 
+import { placeMainBrowser } from "./mainBrowserTabs";
 import type { OpenPreviewMutation } from "./browser/openFileInPreview";
 import type { ClosedView, ClosedViewEntry } from "./closedViewStore";
 import { openPreviewSession } from "./components/preview/openPreviewSession";
@@ -37,6 +38,7 @@ export function planNextReopen(
       if (owner.shellLive) continue;
       break;
     }
+    if (entry.kind === "agent-tab") return { drop, restore: entry };
     const alreadyOpen =
       entry.kind === "panel-tab"
         ? owner.panel.isOpen && owner.panel.surfaces.some((s) => s.id === entry.surface.id)
@@ -92,8 +94,10 @@ export async function reopenClosedView(
   options: {
     openPreview: OpenPreviewMutation;
     workspaceAvailable: boolean;
+    onMainTab?: (key: string) => void;
   },
 ): Promise<boolean> {
+  if (view.kind === "agent-tab") return true;
   const panels = useRightPanelStore.getState();
   const ref = view.threadRef;
 
@@ -111,7 +115,10 @@ export async function reopenClosedView(
         : { colorScheme: view.snapshot.colorScheme }),
     });
     if (result._tag === "Failure") return false;
-    panels.openBrowser(ref, result.value.tabId);
+    if (view.main) {
+      const key = placeMainBrowser(ref, result.value.tabId);
+      options.onMainTab?.(key);
+    } else panels.openBrowser(ref, result.value.tabId);
     return true;
   }
   const surface = view.surface;

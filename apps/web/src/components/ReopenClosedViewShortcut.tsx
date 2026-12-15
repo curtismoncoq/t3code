@@ -21,7 +21,11 @@ import { isCommandPaletteOpen } from "../commandPaletteBus";
 import { useClosedViewStore } from "../closedViewStore";
 import { useComposerDraftStore } from "../composerDraftStore";
 import { environmentCatalog } from "../connection/catalog";
-import { effectiveShortcutsForCommand, resolveShortcutCommand } from "../keybindings";
+import {
+  effectiveShortcutsForCommand,
+  isBrowserTabShortcut,
+  resolveShortcutCommand,
+} from "../keybindings";
 import { isEditableFocused } from "../lib/editableFocus";
 import { onNavigationBlocked } from "../lib/navigationBlockers";
 import { isPreviewFocused } from "../lib/previewFocus";
@@ -253,6 +257,7 @@ export function ReopenClosedViewShortcut() {
       }
       return;
     }
+    const mainState: { mainToolKey?: string } = {};
     const drafts = useComposerDraftStore.getState();
     const ref = restore.threadRef;
     const globalPullRequests = isGlobalPullRequests(ref);
@@ -268,7 +273,13 @@ export function ReopenClosedViewShortcut() {
         ? readProject(scopeProjectRef(ref.environmentId, owner.projectId))
         : null;
       if (
-        !(await reopenClosedView(restore, { openPreview, workspaceAvailable: project !== null }))
+        !(await reopenClosedView(restore, {
+          openPreview,
+          onMainTab: (key) => {
+            mainState.mainToolKey = key;
+          },
+          workspaceAvailable: project !== null,
+        }))
       ) {
         useClosedViewStore.getState().defer(restore.id);
         return;
@@ -319,7 +330,10 @@ export function ReopenClosedViewShortcut() {
     };
     if (router.buildLocation(destination).publicHref === history.location.href) {
       const { reopenedViewId } = history.location.state;
-      await navigate({ ...destination, state: reopenedViewId ? { reopenedViewId } : {} });
+      await navigate({
+        ...destination,
+        state: { ...mainState, ...(reopenedViewId ? { reopenedViewId } : {}) },
+      });
       consumeWorkflowRun();
       return;
     }
@@ -345,7 +359,7 @@ export function ReopenClosedViewShortcut() {
     };
     try {
       await Promise.race([
-        navigate({ ...destination, state: { reopenedViewId: restore.id } }),
+        navigate({ ...destination, state: { ...mainState, reopenedViewId: restore.id } }),
         canceled.promise,
       ]);
     } catch (error) {
@@ -376,6 +390,8 @@ export function ReopenClosedViewShortcut() {
     const onKeyDown = (event: KeyboardEvent) => {
       if (
         event.defaultPrevented ||
+        (useClosedViewStore.getState().entries[0]?.kind === "agent-tab" &&
+          isBrowserTabShortcut(event)) ||
         isCommandPaletteOpen() ||
         useClosedViewStore.getState().entries.length === 0 ||
         (event.target instanceof HTMLElement && event.target.closest("[data-keybinding-capture]"))

@@ -21,6 +21,7 @@ interface ClosePreviewSessionInput<E> {
     readonly environmentId: EnvironmentId;
     readonly input: PreviewCloseInput;
   }) => Promise<AtomCommandResult<void, E>>;
+  readonly main?: boolean;
   readonly snapshot: PreviewSessionSnapshot | null;
   readonly tabId: string;
   readonly threadRef: ScopedThreadRef;
@@ -50,6 +51,7 @@ export async function closePreviewSession<E>(
   if (input.snapshot) {
     useClosedViewStore.getState().remember({
       kind: "browser",
+      ...(input.main ? { main: true } : {}),
       threadRef: input.threadRef,
       snapshot: input.snapshot,
     });

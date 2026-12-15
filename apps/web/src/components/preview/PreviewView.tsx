@@ -14,6 +14,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import {
   AuthOrchestrationOperateScope,
+  AuthPreviewOperateScope,
   DEFAULT_BROWSER_PROFILE_ID,
   INCOGNITO_BROWSER_PROFILE_ID,
   FILL_PREVIEW_VIEWPORT,
@@ -32,7 +33,10 @@ import {
   resolveSearchUrlTemplate,
 } from "@t3tools/shared/preview";
 import { msg, T, useGT, useMessages } from "gt-react";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { ThreadPaneContext } from "../chat/threadPaneContext";
+import { rebindMainBrowser, takeBrowserUrlFocus, useMainBrowsers } from "~/mainBrowserTabs";
+import { whenPreviewTabKnown } from "~/previewStateStore";
+import { use, useEffect, useEffectEvent, useRef, useState } from "react";
 
 import {
   BROWSER_HISTORY_MAX_ENTRIES_PER_PROJECT,
@@ -57,6 +61,7 @@ import {
 } from "~/browser/browserTargetResolver";
 import { useEnvironmentSupportsServerBrowser } from "~/state/entities";
 import {
+  useConnectedEnvironmentIds,
   useEnvironment,
   useEnvironmentHttpBaseUrl,
   usePrimaryEnvironmentId,
@@ -191,6 +196,12 @@ function focusPreviewPage(runtimeTabId: string) {
   focusPreviewWebview(runtimeTabId);
 }
 
+// Main tabs reopening their page, so a remount mid-open does not open it twice.
+const restoringMainBrowsers = new Set<string>();
+// Failed reopens per main tab; each reconnect or new showing of the tab retries, up to a limit.
+const failedMainBrowserRestores = new Map<string, number>();
+const MAX_MAIN_BROWSER_RESTORES = 3;
+
 export function PreviewView({
   threadRef,
   tabId: requestedTabId,
@@ -203,6 +214,7 @@ export function PreviewView({
   const urlInputRef = useRef<HTMLInputElement | null>(null);
   const [find, setFind] = useState<{ tabId: string; requestId: number } | null>(null);
   const [pickActive, setPickActive] = useState(false);
+  const canOperatePreview = useEnvironmentScope(threadRef.environmentId, AuthPreviewOperateScope);
   const canSendAnnotation =
     useEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope) &&
     Boolean(onSendAnnotation);
@@ -225,12 +237,20 @@ export function PreviewView({
   const environmentLabel = useEnvironment(threadRef.environmentId)?.label ?? null;
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const serverBrowser = useEnvironmentSupportsServerBrowser(threadRef.environmentId);
+  const connected = useConnectedEnvironmentIds().includes(threadRef.environmentId);
   const desktopLoadsLoopback = useDesktopLoadsLoopback(threadRef.environmentId);
   const adjust = useAtomCommand(previewEnvironment.adjust, "preview appearance or zoom");
 
   usePreviewSession(threadRef);
 
   const tabId = requestedTabId ?? previewState.activeTabId;
+  const pane = use(ThreadPaneContext);
+  const mainPane =
+    pane?.browser?.tabId === tabId && pane?.ownerKey === scopedThreadKey(threadRef) ? pane : null;
+  const showPage = (id: string) => {
+    if (mainPane) mainPane.placeBrowser(id);
+    else useRightPanelStore.getState().openBrowser(threadRef, id);
+  };
   const runtimeTabId = tabId
     ? previewRuntimeTabId(threadRef, previewState.serverEpoch, tabId)
     : null;
@@ -252,6 +272,54 @@ export function PreviewView({
   const serverToolbarShown =
     snapshot?.runtime === "server" && (snapshot.viewport ?? FILL_PREVIEW_VIEWPORT)._tag !== "fill";
   const serverBodyRef = useRef<HTMLDivElement | null>(null);
+  const restore = mainPane?.browser?.restore;
+  const restoreKey =
+    mainPane?.browser &&
+    restore &&
+    !snapshot &&
+    previewState.listLoaded &&
+    restore.epoch !== previewState.serverEpoch &&
+    canOperatePreview &&
+    connected
+      ? mainPane.browser.key
+      : null;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- A restarted server lost this tab's session; reopen its page when the tab is shown and its environment is connected.
+  useEffect(() => {
+    if (
+      !restoreKey ||
+      !restore ||
+      !tabId ||
+      restoringMainBrowsers.has(restoreKey) ||
+      (failedMainBrowserRestores.get(restoreKey) ?? 0) >= MAX_MAIN_BROWSER_RESTORES
+    )
+      return;
+    restoringMainBrowsers.add(restoreKey);
+    void openPreviewSession({
+      openPreview: open,
+      threadRef,
+      url: restore.url,
+      ...(restore.profileId === undefined ? {} : { profileId: restore.profileId }),
+    }).then(async (result) => {
+      restoringMainBrowsers.delete(restoreKey);
+      if (result._tag !== "Success") {
+        failedMainBrowserRestores.set(
+          restoreKey,
+          (failedMainBrowserRestores.get(restoreKey) ?? 0) + 1,
+        );
+        return;
+      }
+      failedMainBrowserRestores.delete(restoreKey);
+      if (useMainBrowsers.getState().tabs[restoreKey]?.tabId === tabId)
+        rebindMainBrowser(threadRef, restoreKey, result.value.tabId);
+      else
+        await closePreviewSession({
+          closePreview,
+          snapshot: result.value,
+          tabId: result.value.tabId,
+          threadRef,
+        });
+    });
+  }, [restoreKey, restore, tabId, open, closePreview, threadRef]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- ResizeObserver on the server preview body sizes the viewport toolbar
   useEffect(() => {
     const element = serverBodyRef.current;
@@ -307,7 +375,7 @@ export function PreviewView({
     }
     const result = await openPreviewSession({ openPreview: open, threadRef, url: resolvedUrl });
     if (result._tag === "Success") {
-      useRightPanelStore.getState().openBrowser(threadRef, result.value.tabId);
+      showPage(result.value.tabId);
     } else if (!isAtomCommandInterrupted(result)) {
       const error = squashAtomCommandFailure(result);
       if (isBrowserSettingsReadError(error)) {
@@ -521,14 +589,17 @@ export function PreviewView({
       });
       return;
     }
-    useRightPanelStore.getState().openBrowser(threadRef, result.value.tabId);
+    showPage(result.value.tabId);
     await closePreviewSession({ closePreview, snapshot, tabId, threadRef });
   };
 
   const handlePictureInPicture = () => {
     if (!tabId) return;
     usePreviewMiniPlayerStore.getState().open(threadRef, browserMiniPlayerSource(tabId));
-    useRightPanelStore.getState().close(threadRef);
+    if (mainPane?.browser) {
+      useMainBrowsers.getState().remove(mainPane.browser.key);
+      mainPane.select(mainPane.ownerKey);
+    } else useRightPanelStore.getState().close(threadRef);
   };
 
   const desktopCall = (op: ((tabId: string) => Promise<void>) | undefined) => () => {
@@ -911,8 +982,56 @@ export function PreviewView({
 
   // Subscribe only while visible; ChatView always owns URL-aware toggle-panel handling.
   const view = useOwnerWindow();
+  // Electron mounts the guest outside its pane, so the pane cannot observe presses in the page.
+  // Only a press activates it: the guest also regains focus on its own (window refocus, a
+  // retained focused element), and following that pulled focus back from the other pane.
+  const pressGuest = useEffectEvent((event: Event) => {
+    if (
+      mainPane?.browser &&
+      !mainPane.focused &&
+      runtimeTabId &&
+      (event as Event & { channel?: string }).channel === "preview:pointer-down" &&
+      event.target instanceof Element &&
+      event.target.getAttribute("data-preview-tab") === runtimeTabId
+    )
+      mainPane.select(mainPane.browser.key);
+  });
+  const urlFocusTabId = visible && mainPane?.focused ? tabId : undefined;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Moves DOM focus to the URL field of a page just opened from the new tab menu.
+  useEffect(() => {
+    if (urlFocusTabId && takeBrowserUrlFocus(urlFocusTabId, view.document.activeElement))
+      urlInputRef.current?.focus();
+  }, [urlFocusTabId, view]);
+  // A Tab press moves focus during its own keydown, so only focus arriving inside that task counts.
+  const tabbing = useRef(false);
+  const pressTab = useEffectEvent((event: KeyboardEvent) => {
+    if (event.key !== "Tab" || event.ctrlKey || event.metaKey || event.altKey) return;
+    tabbing.current = true;
+    setTimeout(() => {
+      tabbing.current = false;
+    });
+  });
+  const focusGuest = useEffectEvent((event: FocusEvent) => {
+    if (
+      tabbing.current &&
+      mainPane?.browser &&
+      !mainPane.focused &&
+      runtimeTabId &&
+      event.target instanceof Element &&
+      event.target.getAttribute("data-preview-tab") === runtimeTabId
+    )
+      mainPane.select(mainPane.browser.key);
+  });
   const onPreviewAction = useEffectEvent(
     (action: Parameters<Parameters<typeof subscribePreviewAction>[0]>[0]) => {
+      const active = view.document.activeElement;
+      const guest = active?.getAttribute("data-preview-tab");
+      const focusedView = active?.closest("[data-preview-view]");
+      if (guest) {
+        if (guest !== runtimeTabId) return;
+      } else if (focusedView) {
+        if (!focusedView.contains(urlInputRef.current)) return;
+      } else if (mainPane ? !mainPane.focused : pane?.browser) return;
       switch (action) {
         case "refresh":
           handleRefresh();
@@ -946,6 +1065,10 @@ export function PreviewView({
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to preview and desktop menu actions while the view is visible
   useEffect(() => {
     if (!visible) return;
+    // Webview events do not bubble; the capture phase still reaches the document.
+    view.document.addEventListener("ipc-message", pressGuest, true);
+    view.document.addEventListener("keydown", pressTab, true);
+    view.document.addEventListener("focus", focusGuest, true);
     const unsubscribeAction = subscribePreviewAction((action) => onPreviewAction(action), view);
     // A focused page swallows its own keydowns, so the desktop forwards these
     // shortcuts from the guest as menu actions instead. The guest is in the main window.
@@ -959,6 +1082,9 @@ export function PreviewView({
       },
     );
     return () => {
+      view.document.removeEventListener("ipc-message", pressGuest, true);
+      view.document.removeEventListener("keydown", pressTab, true);
+      view.document.removeEventListener("focus", focusGuest, true);
       unsubscribeAction();
       unsubscribeMenu?.();
     };
@@ -1122,7 +1248,13 @@ export function PreviewView({
                 onControl={(control) =>
                   setServerControlledTabId(control?.controller === "you" ? runtimeTabId : null)
                 }
-                onPopup={(popupTabId) => showPreviewPopup(threadRef, popupTabId, "panel")}
+                onPopup={(popupTabId) =>
+                  mainPane
+                    ? whenPreviewTabKnown(threadRef, popupTabId, () =>
+                        mainPane.placeBrowser(popupTabId),
+                      )
+                    : showPreviewPopup(threadRef, popupTabId, "panel")
+                }
                 // Stays connected under the empty state so a URL picked there reaches the page.
                 className="absolute inset-0 h-full w-full"
               />

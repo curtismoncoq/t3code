@@ -6,6 +6,7 @@ import {
 import {
   DEFAULT_SERVER_SETTINGS,
   type ScopedProjectRef,
+  type ScopedThreadRef,
   type T3ProjectFile,
   type ThreadGroup,
   type ThreadId,
@@ -119,6 +120,7 @@ export function createNewThreadHandler(router: AnyRouter) {
        * never the project's ordinary draft, and an ordinary call never opens or changes it.
        */
       group?: ThreadGroup;
+      tabSource?: ScopedThreadRef;
     },
   ): Promise<{ draftId: DraftId; threadId: ThreadId } | null> => {
     const projects = readProjects();
@@ -353,6 +355,9 @@ export function createNewThreadHandler(router: AnyRouter) {
             ...(carryInteractionMode ? { interactionMode: carryInteractionMode } : {}),
             // Also takes the group's current name.
             ...(group ? { group } : {}),
+            ...(options?.tabSource
+              ? { tabSource: options.tabSource, environmentSelection: "manual" as const }
+              : {}),
           },
         );
         const opened = {
@@ -427,6 +432,9 @@ export function createNewThreadHandler(router: AnyRouter) {
         runtimeMode: defaultRuntimeMode,
         ...(carryInteractionMode ? { interactionMode: carryInteractionMode } : {}),
         ...(group ? { group } : {}),
+        ...(options?.tabSource
+          ? { tabSource: options.tabSource, environmentSelection: "manual" as const }
+          : {}),
       });
       applyStickyState(draftId);
       const modelSelectionOverride = resolveModelSelectionOverride(draftId);

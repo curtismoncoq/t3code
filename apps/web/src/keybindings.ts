@@ -44,6 +44,17 @@ export function shortcutKeyFromEvent(
   );
 }
 
+export function isBrowserTabShortcut(event: KeyboardEvent) {
+  if (
+    isElectron ||
+    event.altKey ||
+    !(isMacPlatform(navigator.platform) ? event.metaKey : event.ctrlKey)
+  )
+    return false;
+  const key = event.key.toLowerCase();
+  return key === "t" || (key === "w" && !event.shiftKey);
+}
+
 export interface ShortcutEventLike extends SharedShortcutEventLike {
   target?: EventTarget | null;
 }

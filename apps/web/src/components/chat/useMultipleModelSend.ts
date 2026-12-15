@@ -24,7 +24,7 @@ import { releaseDraftAttachments } from "../../lib/attachmentUploadQueue";
 import type { buildMessageContext } from "../../lib/composerContextRecords";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { threadEnvironment } from "../../state/threads";
-import { draftSendGroup } from "../../lib/draftThreadGroup";
+import { useDraftSendGroup } from "../../lib/draftThreadGroup";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { DEFAULT_INTERACTION_MODE } from "../../types";
@@ -82,6 +82,7 @@ export function useMultipleModelSend(input: MultipleModelSendInput) {
     setThreadError,
   } = input;
   const navigate = useNavigate();
+  const draftSendGroup = useDraftSendGroup();
   const startThreadTurn = useOrchestrationCommand(threadEnvironment.startTurn, {
     reportFailure: false,
   });
@@ -160,8 +161,8 @@ export function useMultipleModelSend(input: MultipleModelSendInput) {
         appAtomRegistry.get(fanoutSelectionsAtom) === submittedSelections;
       setThreadError(threadId, null);
       // Every thread a group draft starts joins the draft's group.
-      const group = draftSendGroup(
-        draftId ? useComposerDraftStore.getState().getDraftSession(draftId)?.group : undefined,
+      const grouping = draftSendGroup(
+        draftId ? useComposerDraftStore.getState().getDraftSession(draftId) : null,
         environmentId,
       );
       const starts = Promise.all(
@@ -177,8 +178,8 @@ export function useMultipleModelSend(input: MultipleModelSendInput) {
             ]),
             model: target.selection.model,
             uncertainSubmissions: uncertainSubmissionsRef.current,
-            start: (targetThreadId) => {
-              return startThreadTurn({
+            start: async (targetThreadId) => {
+              const result = await startThreadTurn({
                 environmentId,
                 input: {
                   threadId: targetThreadId,
@@ -205,7 +206,7 @@ export function useMultipleModelSend(input: MultipleModelSendInput) {
                       branch,
                       worktreePath: null,
                       createdAt: createdAt,
-                      ...(group ? { group } : {}),
+                      ...(grouping ? { group: grouping.group } : {}),
                     },
                     prepareWorktree: {
                       projectCwd: project.workspaceRoot,
@@ -219,6 +220,8 @@ export function useMultipleModelSend(input: MultipleModelSendInput) {
                   createdAt: createdAt,
                 },
               });
+              if (result._tag === "Success") void grouping?.onStarted?.(targetThreadId);
+              return result;
             },
             openThread: (threadId) =>
               void navigate({
@@ -234,6 +237,7 @@ export function useMultipleModelSend(input: MultipleModelSendInput) {
       resetLocalDispatch();
       releasedComposer = true;
       await starts;
+      if (startedCount === 0) grouping?.onFailed?.();
       if (startedCount > 0) {
         toastManager.add(
           stackedThreadToast({

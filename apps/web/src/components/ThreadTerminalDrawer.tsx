@@ -1,3 +1,7 @@
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { ThreadPaneContext } from "./chat/threadPaneContext";
+import { useTerminalUiStateStore } from "~/terminalUiStateStore";
+import { useRightPanelStore } from "~/rightPanelStore";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { contextMenuSourceOf } from "../contextMenuSource";
 import { workspaceAreaProps } from "../lib/workspaceFocus";
@@ -17,6 +21,7 @@ import {
   type TerminalSessionState,
 } from "@t3tools/client-runtime/state/terminal";
 import {
+  ArrowUpLeft,
   Plus,
   Square,
   SquareSplitHorizontal,
@@ -100,6 +105,16 @@ import { readEnvironmentScope } from "../state/session";
 import { terminalEnvironment } from "../state/terminal";
 import { useEnvironmentScope } from "../state/session";
 import { openTerminalLinkInPreview } from "./preview/openTerminalLinkInPreview";
+import {
+  isMacControlClick,
+  resolvePaneLinkPlacement,
+  showExternalLinkContextMenu,
+} from "./chat/externalLinkContextMenu";
+import { usePaneLinkOpener } from "./chat/usePaneLinkOpener";
+import { resolveBrowserLinkTargetPreference } from "../browser/browserLinkTarget";
+import { isPreviewAvailableFor } from "../browser/previewRuntime";
+import { openUrlInPreview } from "../browser/openFileInPreview";
+import { recordVisitForThread } from "../browserHistoryStore";
 import { useOpenInSystemBrowser } from "../browser/useOpenInSystemBrowser";
 import { terminalInputWriter } from "./terminal/terminalInputWriter";
 import { useAtomCommand } from "../state/use-atom-command";
@@ -671,10 +686,16 @@ function TerminalSessionViewport({
   );
   const terminalFontRef = useRef({ family: terminalFontFamily, size: terminalFontSize });
   // Keyed by the launch (see TerminalViewport), so the atom is fixed for this surface.
+  const mainTab = useContext(ThreadPaneContext)?.terminal;
+  const attachOnly =
+    mainTab &&
+    mainTab.owner === scopedThreadKey(threadRef) &&
+    mainTab.terminalId === terminalId &&
+    !mainTab.launch;
   const terminalSessionAtom = attachedTerminalSessionAtom(environmentId, {
     threadId,
     terminalId,
-    cwd,
+    ...(attachOnly ? {} : { cwd }),
     ...(worktreePath !== undefined ? { worktreePath } : {}),
     ...(runtimeEnv ? { env: runtimeEnv } : {}),
     ...(providerInstanceId ? { providerInstanceId } : {}),
@@ -734,6 +755,67 @@ function TerminalSessionViewport({
   const openLinkInPreview = useEffectEvent(
     (url: string, forceBrowser: boolean, fallbackToBrowser: () => void) =>
       openTerminalLinkInPreview({ url, threadRef, openPreview, fallbackToBrowser, forceBrowser }),
+  );
+  const paneLinks = usePaneLinkOpener();
+  const reportLinkOpenFailure = (error: unknown) =>
+    toastManager.add(
+      stackedThreadToast({
+        type: "error",
+        title: m(msg("Unable to open link")),
+        description: thrownErrorMessage(error, m) ?? m(msg("An error occurred.")),
+      }),
+    );
+  /** Web links in a thread pane open beside it; false when this terminal sits outside panes. */
+  const openLinkFromPane = useEffectEvent(
+    (url: string, event: MouseEvent, fallbackToBrowser: () => void): boolean => {
+      if (!paneLinks) return false;
+      void (async () => {
+        const where = resolvePaneLinkPlacement({
+          event,
+          preference: await resolveBrowserLinkTargetPreference(),
+          canOpenInApp:
+            readEnvironmentScope(environmentId, AuthPreviewOperateScope) && paneLinks.available(),
+        });
+        if (where === "system") fallbackToBrowser();
+        else await paneLinks.open(url, where, fallbackToBrowser);
+      })().catch(reportLinkOpenFailure);
+      return true;
+    },
+  );
+  const showLinkMenuAsync = useEffectEvent(
+    async (url: string, event: MouseEvent, fallbackToBrowser: () => void) => {
+      const canOpenInApp =
+        readEnvironmentScope(environmentId, AuthPreviewOperateScope) &&
+        isPreviewAvailableFor(environmentId) &&
+        (paneLinks?.available() ?? true);
+      const preference = await resolveBrowserLinkTargetPreference();
+      await showExternalLinkContextMenu({
+        href: url,
+        position: { x: event.clientX, y: event.clientY },
+        source: contextMenuSourceOf(event),
+        canOpenInApp,
+        clickOpensInApp: canOpenInApp && preference === "app",
+        openInApp: async (href) => {
+          if (paneLinks) return paneLinks.open(href, "beside", fallbackToBrowser);
+          const result = await openUrlInPreview({ threadRef, url: href, openPreview });
+          if (result._tag === "Success") recordVisitForThread(threadRef, href);
+          else if (!isAtomCommandInterrupted(result)) fallbackToBrowser();
+        },
+        openHere: paneLinks ? (href) => paneLinks.open(href, "here", fallbackToBrowser) : undefined,
+        openExternal: async () => fallbackToBrowser(),
+        copyLink: (href) =>
+          writeTextToClipboard(href, {
+            target: "link",
+            unavailableMessage: msg("Clipboard API is unavailable while copying link."),
+            failureMessage: msg("Failed to copy link to the clipboard."),
+          }),
+        reportFailure: (_operation, cause) => reportLinkOpenFailure(cause),
+      });
+    },
+  );
+  const showLinkMenu = useEffectEvent(
+    (url: string, event: MouseEvent, fallbackToBrowser: () => void) =>
+      void showLinkMenuAsync(url, event, fallbackToBrowser).catch(reportLinkOpenFailure),
   );
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- sets the terminal input's readOnly from the operate grant and consumes a pending focus request
@@ -801,7 +883,9 @@ function TerminalSessionViewport({
           setHoveredLink(text !== null && !isTerminalUrl(text) ? [text, ...fallbacks] : null),
         // Surface listeners start before WASM loading finishes and the terminal handler exists.
         onContextMenu: (event) => {
-          if (terminalRef.current) void showTerminalContextMenu(event);
+          const link = terminalRef.current?.linkTextAt(event.clientX, event.clientY);
+          if (link && isTerminalUrl(link)) openTerminalLinkMenu(link, event);
+          else if (terminalRef.current) void showTerminalContextMenu(event);
         },
       });
       const terminal = await GhosttyTerminalSurface.create(mount, terminalOptions);
@@ -1204,6 +1288,22 @@ function TerminalSessionViewport({
         return false;
       }
 
+      function openTerminalLinkMenu(url: string, event: MouseEvent): void {
+        event.preventDefault();
+        // macOS sends Control-click here; it opens a tab in this pane like Ctrl-click elsewhere.
+        if (isMacControlClick(event)) return handleLinkActivate(url, event);
+        const latestTerminal = terminalRef.current;
+        if (!latestTerminal) return;
+        showLinkMenu(url, event, () => {
+          void openLinkInSystemBrowser(url).catch((error: unknown) => {
+            writeSystemMessage(
+              latestTerminal,
+              thrownErrorMessage(error, m) ?? m(msg("Unable to open link")),
+            );
+          });
+        });
+      }
+
       function handleLinkActivate(text: string, event: MouseEvent): void {
         if (
           !isTerminalUrl(text) &&
@@ -1228,21 +1328,21 @@ function TerminalSessionViewport({
               );
             });
           };
+          if (openLinkFromPane(text, event, fallbackToBrowser)) return;
           if (!readEnvironmentScope(environmentId, AuthPreviewOperateScope)) {
             fallbackToBrowser();
             return;
           }
-          void openLinkInPreview(text, event.metaKey || event.ctrlKey, fallbackToBrowser).catch(
-            (error: unknown) => {
-              toastManager.add(
-                stackedThreadToast({
-                  type: "error",
-                  title: m(msg("Unable to open link")),
-                  description: thrownErrorMessage(error, m) ?? m(msg("An error occurred.")),
-                }),
-              );
-            },
-          );
+          const forceBrowser = event.metaKey || event.ctrlKey || event.shiftKey;
+          void openLinkInPreview(text, forceBrowser, fallbackToBrowser).catch((error: unknown) => {
+            toastManager.add(
+              stackedThreadToast({
+                type: "error",
+                title: m(msg("Unable to open link")),
+                description: thrownErrorMessage(error, m) ?? m(msg("An error occurred.")),
+              }),
+            );
+          });
           return;
         }
         const target = resolveTerminalLinkTarget(text, cwd, readHostname());
@@ -1417,7 +1517,7 @@ function TerminalSessionViewport({
 }
 
 interface ThreadTerminalDrawerProps {
-  mode?: "drawer" | "panel";
+  mode?: "drawer" | "panel" | "main";
   threadRef: ScopedThreadRef;
   threadId: ThreadId;
   cwd: string;
@@ -1713,7 +1813,8 @@ export default function ThreadTerminalDrawer({
   const messages = useMessages();
   const canOperateTerminal = useEnvironmentScope(threadRef.environmentId, AuthTerminalOperateScope);
   const terminalArea = workspaceAreaProps("terminal", 5, gt`Terminal`);
-  const isPanel = mode === "panel";
+  const isPanel = mode !== "drawer";
+  const pane = useContext(ThreadPaneContext);
   const [advancedTypography] = useLocalStorage(
     TYPOGRAPHY_ADVANCED_STORAGE_KEY,
     false,
@@ -1996,6 +2097,32 @@ export default function ThreadTerminalDrawer({
     };
   }, [isPanel, visible, view]);
 
+  const moveButton =
+    pane?.ownerKey === scopedThreadKey(threadRef) &&
+    mode !== "main" &&
+    visible &&
+    canOperateTerminal ? (
+      <TerminalActionButton
+        disabled={false}
+        className="p-1 text-foreground/90 hover:bg-accent"
+        label={gt`Open in main view`}
+        onClick={() => {
+          if (!readEnvironmentScope(threadRef.environmentId, AuthTerminalOperateScope)) return;
+          pane.placeTerminal(
+            resolvedActiveTerminalId,
+            terminalLabelById.get(resolvedActiveTerminalId) ?? gt`Terminal`,
+          );
+          if (mode === "drawer")
+            useTerminalUiStateStore.getState().closeTerminal(threadRef, resolvedActiveTerminalId);
+          else
+            useRightPanelStore
+              .getState()
+              .closeTerminal(threadRef, activeTerminalGroupId, resolvedActiveTerminalId);
+        }}
+      >
+        <ArrowUpLeft className="size-3.25" />
+      </TerminalActionButton>
+    ) : null;
   const resizeHandle = isPanel ? null : (
     <div
       className="absolute inset-x-0 top-0 z-20 h-1.5 cursor-row-resize touch-none any-pointer-coarse:h-4"
@@ -2013,7 +2140,7 @@ export default function ThreadTerminalDrawer({
         ref={drawerRef}
         {...(!isPanel && visible ? terminalArea : {})}
         data-thread-terminal-drawer
-        data-terminal-owner={isPanel ? "right-panel" : "drawer"}
+        data-terminal-owner={mode === "panel" ? "right-panel" : mode}
         className={cn(
           "relative flex min-w-0 flex-col overflow-hidden bg-background",
           isPanel ? "h-full flex-1" : "z-45 shrink-0 border-t border-border/80",
@@ -2043,7 +2170,7 @@ export default function ThreadTerminalDrawer({
       ref={drawerRef}
       {...(!isPanel && visible ? terminalArea : {})}
       data-thread-terminal-drawer
-      data-terminal-owner={isPanel ? "right-panel" : "drawer"}
+      data-terminal-owner={mode === "panel" ? "right-panel" : mode}
       className={cn(
         "relative flex min-w-0 flex-col overflow-hidden bg-background",
         isPanel ? "h-full flex-1" : "z-45 shrink-0 border-t border-border/80",
@@ -2052,9 +2179,10 @@ export default function ThreadTerminalDrawer({
     >
       {resizeHandle}
 
-      {!hasTerminalSidebar && (
+      {mode !== "main" && !hasTerminalSidebar && (
         <div className="pointer-events-none absolute right-2 top-2 z-20">
           <div className="pointer-events-auto inline-flex items-center overflow-hidden rounded-md border border-border/80 bg-background shadow-xs">
+            {moveButton}
             <TerminalActionButton
               disabled={!canOperateTerminal}
               className={`p-1 text-foreground/90 transition-colors ${
@@ -2132,6 +2260,7 @@ export default function ThreadTerminalDrawer({
               <div className="flex h-[22px] items-stretch justify-end border-b border-border/70">
                 {/* Sits above the taller touch resize handle so its buttons keep their taps. */}
                 <div className="inline-flex h-full items-stretch any-pointer-coarse:relative any-pointer-coarse:z-30">
+                  {moveButton}
                   <TerminalActionButton
                     disabled={!canOperateTerminal}
                     className={`inline-flex h-full items-center px-1 text-foreground/90 transition-colors ${

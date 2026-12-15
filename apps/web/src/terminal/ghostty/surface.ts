@@ -4,6 +4,7 @@ import {
   findThreadSearchOccurrences,
 } from "@t3tools/shared/threadSearch";
 import { isMacPlatform } from "../../lib/utils";
+import { isTerminalUrl } from "../../terminal-links";
 import { SELECTION_MULTI_CLICK_INTERVAL_MS } from "../../lib/selectionActions";
 import {
   collectWrappedTerminalLinkLine,
@@ -878,6 +879,11 @@ export class GhosttyTerminalSurface {
     this.requestRender();
   }
 
+  /** The activatable link under a pointer, such as one a context menu opens on. */
+  linkTextAt(clientX: number, clientY: number): string | null {
+    return this.disposed ? null : (this.linkAt(clientX, clientY)?.text ?? null);
+  }
+
   refreshLinkActivation(): void {
     if (this.disposed) return;
     this.refreshHoveredLink();
@@ -1584,7 +1590,8 @@ export class GhosttyTerminalSurface {
     if (!isTerminalPrimaryPress(event)) return;
     const clickCount = this.recordSelectionClick(event);
     const link = this.linkAt(event.clientX, event.clientY, true);
-    if (link && !event.shiftKey && clickCount === 1) {
+    // Shift-click still extends a selection, except on a web link, where it opens the system browser.
+    if (link && (!event.shiftKey || isTerminalUrl(link.text)) && clickCount === 1) {
       event.preventDefault();
       event.stopPropagation();
       this.linkActivationPointerId = event.pointerId;

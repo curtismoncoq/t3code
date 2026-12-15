@@ -3,6 +3,7 @@ import { useEffect, useEffectEvent, useRef } from "react";
 import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import {
   findStepFromShortcut,
+  isBrowserTabShortcut,
   resolveChatShortcutCommand,
   resolveShortcutCommand,
   type ShortcutMatchContext,
@@ -150,6 +151,7 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
     return true;
   };
   const handleShortcut = useEffectEvent((event: KeyboardEvent) => {
+    if (isBrowserTabShortcut(event)) return;
     if (isElementOfAnyWindow(event.target) && event.target.closest("[data-keybinding-capture]")) {
       return;
     }

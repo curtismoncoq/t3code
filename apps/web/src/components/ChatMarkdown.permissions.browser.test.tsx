@@ -2,6 +2,7 @@ import {
   AuthOrchestrationOperateScope,
   EnvironmentId,
   ProjectId,
+  SourceControlProviderKind,
   ThreadId,
   type AuthEnvironmentScope,
   type EditorId,
@@ -23,6 +24,7 @@ const state = vi.hoisted(() => ({
   search: vi.fn(),
   choose: vi.fn(),
   openFile: vi.fn(),
+  openIssue: vi.fn(),
   openExternal: vi.fn(),
   copy: vi.fn(),
   download: vi.fn(),
@@ -78,7 +80,20 @@ vi.mock(import("../state/server"), async (original) => {
 vi.mock(import("../state/entities"), async (original) => ({
   ...(await original()),
   readThreadShell: (() => ({ pullRequests: state.pullRequests })) as never,
-  useProjects: (() => [{ id: projectId, environmentId: threadRef.environmentId }]) as never,
+  useProjects: (() => [
+    {
+      id: projectId,
+      environmentId: threadRef.environmentId,
+      repositoryIdentity: {
+        canonicalKey: "github.com/example/repo",
+        provider: SourceControlProviderKind.make("github"),
+        displayName: "example/repo",
+        owner: "example",
+        name: "repo",
+      },
+    },
+  ]) as never,
+  useServerConfigs: (() => new Map([[threadRef.environmentId, serverConfig]])) as never,
 }));
 vi.mock(import("../remoteOpen"), async (original) => ({
   ...(await original()),
@@ -96,6 +111,11 @@ vi.mock(import("../localApi"), async (original) => ({
       contextMenu: { show: state.choose },
       shell: { openExternal: state.openExternal },
     }) as never,
+}));
+// Web link menus always use the in-app menu; answer them like the native one.
+vi.mock(import("../contextMenuFallback"), async (original) => ({
+  ...(await original()),
+  showContextMenuFallback: ((...args: unknown[]) => state.choose(...args)) as never,
 }));
 vi.mock(import("../hooks/useFileMetadata"), async (original) => ({
   ...(await original()),
@@ -153,7 +173,7 @@ const serverConfig = {
   availableEditors: ["vscode", "file-manager"] as readonly EditorId[],
   shellRevealInFileManager: true,
   shellRevealInFileManagerKind: "xdg-open",
-  environment: { platform: { os: "linux" }, capabilities: {} },
+  environment: { platform: { os: "linux" }, capabilities: { issues: true } },
 };
 
 function setup() {
@@ -167,12 +187,13 @@ function setup() {
   state.search.mockReset().mockResolvedValue(AsyncResult.success({ entries: [] }));
   state.choose.mockReset().mockResolvedValue(null);
   state.openFile.mockReset();
+  state.openIssue.mockReset();
   state.openExternal.mockReset().mockResolvedValue(undefined);
   state.copy.mockReset().mockResolvedValue(undefined);
   state.download.mockReset();
-  const { openFile } = useRightPanelStore.getState();
-  useRightPanelStore.setState({ openFile: state.openFile });
-  stack.defer(() => useRightPanelStore.setState({ openFile }));
+  const { openFile, openIssue } = useRightPanelStore.getState();
+  useRightPanelStore.setState({ openFile: state.openFile, openIssue: state.openIssue });
+  stack.defer(() => useRightPanelStore.setState({ openFile, openIssue }));
   stack.use(vi.spyOn(navigator.clipboard, "writeText").mockImplementation(state.copy));
   stack.use(
     vi.spyOn(navigator.clipboard, "write").mockImplementation(async (items) => {
@@ -232,6 +253,40 @@ it("removes host actions after revocation while keeping file preview and copying
   expect(state.openEditor).not.toHaveBeenCalled();
 });
 
+it("opens a bound repository's issue link in its panel and right-click shows the link menu", async () => {
+  using _setup = setup();
+  const url = "https://github.com/example/repo/issues/8";
+  await using screen = await renderMarkdown(`[Issue](${url})`);
+  await act(async () => screen.anchor().click());
+  expect(state.openIssue).toHaveBeenCalledExactlyOnceWith(
+    threadRef,
+    expect.objectContaining({ projectId, tracker: "github", scope: "example/repo", key: "8", url }),
+  );
+  expect(state.openExternal).not.toHaveBeenCalled();
+
+  await screen.openContextMenu();
+  expect(state.choose).toHaveBeenCalledOnce();
+  const items = state.choose.mock.lastCall![0];
+  expect(items[0]).toMatchObject({ id: "copy-link", label: url, header: true });
+  // This fixture has no in-app browser, so the menu offers only the system browser.
+  expect(offeredActions()).toEqual(["copy-link", "open-external"]);
+  expect(state.openExternal).not.toHaveBeenCalled();
+  expect(state.openIssue).toHaveBeenCalledOnce();
+});
+
+it("leaves an issue link on a host no project uses to the ordinary link path", async () => {
+  using _setup = setup();
+  await using screen = await renderMarkdown("[Issue](https://gitlab.com/other/repo/-/issues/8)");
+  const stopNavigation = (event: Event) => event.preventDefault();
+  window.addEventListener("click", stopNavigation);
+  try {
+    await act(async () => screen.anchor().click());
+  } finally {
+    window.removeEventListener("click", stopNavigation);
+  }
+  expect(state.openIssue).not.toHaveBeenCalled();
+});
+
 it("copies a file link path over plain http, which has no async clipboard", async () => {
   using _setup = setup();
   await using screen = await renderMarkdown("[Readme](docs/readme.md)");
@@ -254,7 +309,7 @@ it("copies a file link path over plain http, which has no async clipboard", asyn
   }
 });
 
-it.each(["link-to-thread"])("rechecks %s after a native context menu returns", async (action) => {
+it.each(["link-to-thread"])("rechecks %s after the link context menu returns", async (action) => {
   using _setup = setup();
   state.pullRequests = action === "unlink-from-thread" ? [linkedPullRequest] : [];
   const command = action === "link-to-thread" ? state.link : state.unlink;

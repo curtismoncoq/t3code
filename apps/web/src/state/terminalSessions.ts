@@ -16,6 +16,7 @@ import {
   type TerminalSummary,
 } from "@t3tools/contracts";
 
+import * as Cause from "effect/Cause";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { AsyncResult, Atom } from "effect/reactivity";
@@ -184,9 +185,19 @@ const attachedTerminalSessionFamily = Atom.family((key: string) => {
         ? EMPTY_TERMINAL_BUFFER_STATE
         : AsyncResult.getOrElse(attach, () => EMPTY_TERMINAL_BUFFER_STATE);
     const state = combineTerminalSessionState(summary, buffer);
-    return attach?._tag === "Failure"
-      ? { ...state, error: formatEnvironmentQueryError(attach.cause), status: "error" }
-      : state;
+    if (attach?._tag !== "Failure") return state;
+    // Attaching without a cwd never starts a shell, so a lookup miss means the session is gone.
+    const ended =
+      terminal.cwd === undefined &&
+      (Cause.squash(attach.cause) as { _tag?: unknown } | null)?._tag ===
+        "TerminalSessionLookupError";
+    return {
+      ...state,
+      error: ended
+        ? m(msg("This terminal's session ended. Close the tab or open a new terminal."))
+        : formatEnvironmentQueryError(attach.cause),
+      status: "error",
+    };
   }).pipe(Atom.withLabel(`web-terminal-session:${key}`));
 });
 

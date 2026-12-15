@@ -1,10 +1,18 @@
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 
-import { acquireBrowserSurface, useBrowserSurfaceStore } from "./browserSurfaceStore";
+import {
+  acquireBrowserSurface,
+  suspendBrowserSurfacePointerEvents,
+  useBrowserSurfaceStore,
+} from "./browserSurfaceStore";
 
 describe("browserSurfaceStore", () => {
   beforeEach(() => {
-    useBrowserSurfaceStore.setState({ activityByTabId: {}, byTabId: {} });
+    useBrowserSurfaceStore.setState({
+      activityByTabId: {},
+      byTabId: {},
+      pointerSuppressionCount: 0,
+    });
   });
 
   it("ignores updates and releases from a stale surface lease", () => {
@@ -23,5 +31,18 @@ describe("browserSurfaceStore", () => {
       rect: liveRect,
       visible: true,
     });
+  });
+
+  it("ref-counts browser surface pointer suppression and ignores duplicate releases", () => {
+    const first = suspendBrowserSurfacePointerEvents();
+    const second = suspendBrowserSurfacePointerEvents();
+    expect(useBrowserSurfaceStore.getState().pointerSuppressionCount).toBe(2);
+
+    first();
+    first();
+    expect(useBrowserSurfaceStore.getState().pointerSuppressionCount).toBe(1);
+
+    second();
+    expect(useBrowserSurfaceStore.getState().pointerSuppressionCount).toBe(0);
   });
 });

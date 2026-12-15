@@ -7,6 +7,32 @@ import { trackSafePolygon, type SafePolygonSide } from "./lib/safePolygon";
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 const ICON_PATHS: Record<string, ReadonlyArray<{ tag: string; attrs: Record<string, string> }>> = {
+  split: [
+    { tag: "rect", attrs: { x: "3", y: "3", width: "18", height: "18", rx: "2" } },
+    { tag: "path", attrs: { d: "M12 3v18" } },
+  ],
+  "arrow-right": [{ tag: "path", attrs: { d: "M4 12h16M13 5l7 7-7 7" } }],
+  "arrow-left": [{ tag: "path", attrs: { d: "M20 12H4m7 7-7-7 7-7" } }],
+  "arrow-up": [{ tag: "path", attrs: { d: "M12 20V4m-7 7 7-7 7 7" } }],
+  "arrow-down": [{ tag: "path", attrs: { d: "M12 4v16m7-7-7 7-7-7" } }],
+  x: [{ tag: "path", attrs: { d: "M6 6l12 12M18 6 6 18" } }],
+  "close-others": [
+    {
+      tag: "path",
+      attrs: { d: "M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1M12 12l6 6m0-6-6 6" },
+    },
+    { tag: "rect", attrs: { x: "8", y: "8", width: "14", height: "14", rx: "2" } },
+  ],
+  "close-right": [{ tag: "path", attrs: { d: "M3 4v16M10 8l8 8m0-8-8 8" } }],
+  globe: [
+    { tag: "circle", attrs: { cx: "12", cy: "12", r: "10" } },
+    { tag: "path", attrs: { d: "M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20M2 12h20" } },
+  ],
+  "external-link": [
+    { tag: "path", attrs: { d: "M15 3h6v6M10 14 21 3" } },
+    { tag: "path", attrs: { d: "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" } },
+  ],
+  plus: [{ tag: "path", attrs: { d: "M5 12h14M12 5v14" } }],
   archive: [
     { tag: "rect", attrs: { width: "20", height: "5", x: "2", y: "3", rx: "1" } },
     { tag: "path", attrs: { d: "M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8" } },
@@ -445,7 +471,7 @@ export function showContextMenuFallback<T extends string>(
 
       const menu = document.createElement("div");
       menu.className =
-        "dropdown-glass fixed z-[10000] min-w-32 max-w-sm overflow-hidden rounded-lg bg-clip-padding text-popover-foreground outline-none";
+        "dropdown-glass [-webkit-app-region:no-drag] fixed z-[10000] min-w-32 max-w-sm overflow-hidden rounded-lg bg-clip-padding text-popover-foreground outline-none";
       menu.style.cssText =
         "position:fixed;z-index:10000;min-width:8rem;max-width:24rem;overflow:hidden;border-radius:var(--radius-lg);background-clip:padding-box;color:var(--contrast-popover-foreground);outline:none;pointer-events:auto;";
       menu.style.left = `${preferredLeft}px`;
@@ -476,7 +502,36 @@ export function showContextMenuFallback<T extends string>(
         if (item.header === true) {
           const header = document.createElement("div");
           header.className = "px-2 py-1.5 font-medium text-muted-foreground text-xs";
-          header.textContent = item.label;
+          if (typeof item.icon !== "string") {
+            header.textContent = item.label;
+            inner.appendChild(header);
+            continue;
+          }
+          // An icon makes the header a wrapped title with one action button, such as a link's copy.
+          header.className = "flex items-start gap-2 ps-2 pe-1 py-1 text-muted-foreground text-xs";
+          header.style.cssText =
+            "display:flex;align-items:flex-start;gap:0.5rem;padding:0.25rem 0.25rem 0.25rem 0.5rem;color:var(--contrast-muted-foreground);font-size:0.75rem;";
+          const title = document.createElement("span");
+          title.className = "min-w-0 flex-1 select-text break-all py-0.5 font-mono";
+          title.style.cssText =
+            "min-width:0;flex:1;overflow-wrap:anywhere;word-break:break-all;padding:0.125rem 0;user-select:text;";
+          title.textContent = item.label;
+          header.appendChild(title);
+          const action = document.createElement("button");
+          action.type = "button";
+          action.tabIndex = -1;
+          action.title = item.detail ?? "";
+          action.setAttribute("aria-label", item.detail ?? item.label);
+          action.className =
+            "flex size-6 shrink-0 cursor-default items-center justify-center rounded-sm outline-none hover:bg-accent focus-visible:bg-accent";
+          action.style.cssText =
+            "display:flex;width:1.5rem;height:1.5rem;flex-shrink:0;align-items:center;justify-content:center;border:0;border-radius:var(--radius-sm);cursor:default;";
+          const icon = createIconElement(item.icon, "neutral");
+          if (icon) action.appendChild(icon);
+          action.addEventListener("click", () => {
+            if (canDismissFromPointer) cleanup(item.id);
+          });
+          header.appendChild(action);
           inner.appendChild(header);
           continue;
         }
@@ -674,19 +729,18 @@ export function showContextMenuFallback<T extends string>(
                 },
                 onClose() {
                   if (safePolygonByLevel[level] !== guard) return;
-                  safePolygonByLevel[level] = undefined;
-                  const nextAction = guard.pendingAction;
-                  if (nextAction) {
-                    nextAction();
-                  } else {
-                    closeMenusFromLevel(level + 1);
-                  }
+                  // Allow a brief pause crossing the gap or moving diagonally over a sibling.
+                  const timer = window.setTimeout(() => {
+                    if (safePolygonByLevel[level] !== guard) return;
+                    safePolygonByLevel[level] = undefined;
+                    if (guard.pendingAction) guard.pendingAction();
+                    else closeMenusFromLevel(level + 1);
+                  }, 180);
+                  guard.stop = () => window.clearTimeout(timer);
                 },
               });
               if (tracker.active) {
                 guard.stop = tracker.stop;
-              } else if (safePolygonByLevel[level] === guard) {
-                safePolygonByLevel[level] = undefined;
               }
             }
           });

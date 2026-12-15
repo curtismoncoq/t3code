@@ -205,6 +205,8 @@ import { PreviewView } from "./PreviewView";
 import { ToastProvider } from "~/components/ui/toast";
 import { ComposerHandleContext } from "~/composerHandleContext";
 import type { ChatComposerHandle } from "../chat/ChatComposer";
+import { ThreadPaneContext } from "../chat/threadPaneContext";
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 
 const TEST_THREAD_REF = {
   environmentId: EnvironmentId.make("environment-1"),
@@ -271,6 +273,41 @@ describe("PreviewView", () => {
         <ToastProvider timeout={0}>{view()}</ToastProvider>
       </ComposerHandleContext>,
     );
+
+  it("activates its pane when Tab moves focus into the page, not when a script focuses it", async () => {
+    setup();
+    const select = vi.fn();
+    const browser = {
+      key: "browser:main",
+      owner: scopedThreadKey(TEST_THREAD_REF),
+      tabId: "tab-1",
+    };
+    await using _screen = await render(
+      <ThreadPaneContext
+        value={{ focused: false, ownerKey: browser.owner, browser, select } as never}
+      >
+        <button type="button">Before page</button>
+        <div tabIndex={0} data-preview-tab={TEST_RUNTIME_TAB_ID} data-testid="guest" />
+        {view()}
+      </ThreadPaneContext>,
+    );
+    const guest = document.querySelector<HTMLElement>('[data-testid="guest"]')!;
+
+    guest.focus();
+    guest.blur();
+    expect(select).not.toHaveBeenCalled();
+
+    document.querySelector<HTMLButtonElement>("button")!.focus();
+    await userEvent.keyboard("{Tab}");
+    expect(document.activeElement).toBe(guest);
+    expect(select).toHaveBeenCalledExactlyOnceWith(browser.key);
+
+    await userEvent.keyboard("{Tab}");
+    expect(document.activeElement).not.toBe(guest);
+    await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
+    expect(document.activeElement).toBe(guest);
+    expect(select).toHaveBeenCalledTimes(2);
+  });
 
   it.each([
     { kind: "screenshot", capture: "Capture screenshot", saved: "Screenshot saved" },

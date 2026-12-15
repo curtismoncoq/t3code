@@ -33,7 +33,7 @@ import {
   EnvironmentContextRecord,
   type ServerProvider,
   type ScopedProjectRef,
-  type ScopedThreadRef,
+  ScopedThreadRef,
   ThreadId,
   SnapShotSource,
 } from "@t3tools/contracts";
@@ -456,6 +456,7 @@ const PersistedDraftThreadState = Schema.Struct({
   ),
   worktreeRepositories: Schema.optionalKey(Schema.Array(Schema.String)),
   group: Schema.optionalKey(ThreadGroup),
+  tabSource: Schema.optionalKey(ScopedThreadRef),
   promotedTo: Schema.optionalKey(
     Schema.NullOr(
       Schema.Struct({
@@ -567,6 +568,7 @@ export interface DraftSessionState {
    * own draft for the project: it is never the one an ordinary New thread opens.
    */
   group?: ThreadGroup;
+  tabSource?: ScopedThreadRef;
   promotedTo?: ScopedThreadRef | null;
 }
 
@@ -646,6 +648,7 @@ interface ComposerDraftStoreState {
       checkoutPullRequest?: DraftCheckoutPullRequest | null;
       /** Omitted keeps the draft's group. */
       group?: ThreadGroup | null;
+      tabSource?: ScopedThreadRef;
     },
   ) => void;
   setProjectDraftThreadId: (
@@ -1779,6 +1782,7 @@ function createDraftThreadState(
     loadBalancedEnvironmentId?: EnvironmentId | null;
     checkoutPullRequest?: DraftCheckoutPullRequest | null;
     group?: ThreadGroup | null;
+    tabSource?: ScopedThreadRef;
   },
 ): DraftThreadState {
   const projectChanged =
@@ -1808,6 +1812,7 @@ function createDraftThreadState(
     options?.checkoutPullRequest,
     projectChanged,
   );
+  const tabSource = options?.tabSource ?? existingThread?.tabSource;
   const group = options?.group === undefined ? existingThread?.group : options.group;
   return {
     threadId,
@@ -1841,6 +1846,7 @@ function createDraftThreadState(
       ? { worktreeRepositories: existingThread.worktreeRepositories }
       : {}),
     ...(group ? { group } : {}),
+    ...(tabSource ? { tabSource } : {}),
     promotedTo: null,
   };
 }
@@ -1904,6 +1910,7 @@ function draftThreadsEqual(left: DraftThreadState | undefined, right: DraftThrea
     left.workspaceExplicit === right.workspaceExplicit &&
     checkoutPullRequestsEqual(left.checkoutPullRequest, right.checkoutPullRequest) &&
     worktreeRepositoriesEqual(left.worktreeRepositories, right.worktreeRepositories) &&
+    scopedThreadRefsEqual(left.tabSource, right.tabSource) &&
     left.group?.id === right.group?.id &&
     left.group?.name === right.group?.name &&
     scopedThreadRefsEqual(left.promotedTo, right.promotedTo)
@@ -2100,6 +2107,9 @@ function normalizePersistedDraftThreads(
               ),
             }
           : {}),
+        ...(isTabSource(candidateDraftThread.tabSource)
+          ? { tabSource: candidateDraftThread.tabSource }
+          : {}),
         ...(isThreadGroup(candidateDraftThread.group) ? { group: candidateDraftThread.group } : {}),
         promotedTo,
       };
@@ -2173,6 +2183,7 @@ function normalizePersistedDraftThreads(
   return { draftThreadsByThreadKey, logicalProjectDraftThreadKeyByLogicalProjectKey };
 }
 
+const isTabSource = Schema.is(ScopedThreadRef);
 const isThreadGroup = Schema.is(ThreadGroup);
 const decodePersistedModelSelection = Schema.decodeUnknownOption(ModelSelection);
 
@@ -2919,6 +2930,7 @@ function toHydratedDraftThreadState(
     ...(persistedDraftThread.worktreeRepositories
       ? { worktreeRepositories: persistedDraftThread.worktreeRepositories }
       : {}),
+    ...(persistedDraftThread.tabSource ? { tabSource: persistedDraftThread.tabSource } : {}),
     ...(persistedDraftThread.group ? { group: persistedDraftThread.group } : {}),
     promotedTo: persistedDraftThread.promotedTo
       ? scopeThreadRef(
@@ -3219,6 +3231,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
                 : {}),
               ...(checkoutPullRequest ? { checkoutPullRequest } : {}),
               ...(worktreeRepositories ? { worktreeRepositories } : {}),
+              ...(existing.tabSource ? { tabSource: existing.tabSource } : {}),
               ...(existing.group ? { group: existing.group } : {}),
               promotedTo: existing.promotedTo ?? null,
             };

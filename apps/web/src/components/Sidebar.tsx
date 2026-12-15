@@ -176,6 +176,7 @@ import {
   useEnvironmentScope,
   useEnvironmentsWithScope,
 } from "../state/session";
+import { activeTabNeighbors, threadShellKey } from "../threadWorkspace";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { canShareWithGuestAtom } from "./chat/guestShareAvailability";
 import { openGuestShareDialog } from "./chat/guestShareDialogState";
@@ -447,10 +448,6 @@ interface SidebarThreadPartitionInput {
 
 function scrollSidebarToTop(content: HTMLElement | null) {
   content?.closest("[data-slot=scroll-area-viewport]")?.scrollTo({ top: 0 });
-}
-
-function threadShellKey(thread: Pick<SidebarThreadSummary, "environmentId" | "id">): string {
-  return scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
 }
 
 const NO_DRAGGED_ORDER: readonly string[] = [];
@@ -1743,7 +1740,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const snoozedKeys = snoozedThreadKeysRef.current;
     const anchorKey = routeThreadKey === threadKey ? routeRowThreadKey : null;
     const currentIndex = orderedKeys.indexOf(anchorKey ?? threadKey);
-    const nextCardRefs =
+    const neighbors = wrap && shell ? activeTabNeighbors(shell, new Date().toISOString()) : [];
+    const sidebarRefs =
       currentIndex === -1
         ? []
         : [
@@ -1758,6 +1756,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               ? [scopeThreadRef(thread.environmentId, thread.id)]
               : [];
           });
+    const nextCardRefs = neighbors
+      .filter((thread) => !coParkingKeys?.has(threadShellKey(thread)))
+      .map((thread) => scopeThreadRef(thread.environmentId, thread.id))
+      .concat(sidebarRefs);
     return () => {
       // Another client can delete, settle or snooze a candidate while the park is pending.
       const now = new Date().toISOString();

@@ -1,12 +1,15 @@
-import type { ContextMenuItem } from "@t3tools/contracts";
+import type { BrowserLinkTarget, ContextMenuItem, ContextMenuSource } from "@t3tools/contracts";
 import { msg } from "gt-react";
 
+import { showContextMenuFallback } from "../../contextMenuFallback";
 import { m } from "../../i18n/messages";
+import { isMacPlatform } from "../../lib/utils";
 
 type ExternalLinkContextMenuAction =
-  | "open-in-preview"
-  | "open-external"
   | "copy-link"
+  | "open-in-app"
+  | "open-external"
+  | "open-here"
   | "link-to-thread"
   | "unlink-from-thread";
 
@@ -19,51 +22,119 @@ type ExternalLinkContextMenuFailureOperation =
   | "unlink-pull-request-from-thread";
 
 const FAILURE_OPERATION_BY_ACTION = {
-  "open-in-preview": "open-link-in-preview",
+  "open-in-app": "open-link-in-preview",
+  "open-here": "open-link-in-preview",
   "open-external": "open-link-external",
   "copy-link": "copy-link",
   "link-to-thread": "link-pull-request-to-thread",
   "unlink-from-thread": "unlink-pull-request-from-thread",
 } as const satisfies Record<ExternalLinkContextMenuAction, ExternalLinkContextMenuFailureOperation>;
 
-const EXTERNAL_LINK_CONTEXT_MENU_ITEMS = [
-  { id: "open-in-preview", label: msg("Open in integrated browser") },
-  { id: "open-external", label: msg("Open in system browser") },
-  { id: "copy-link", label: msg("Copy Link") },
-] as const satisfies readonly ContextMenuItem<ExternalLinkContextMenuAction>[];
+/** Where a web link click lands when the link sits in a thread pane. */
+export type PaneLinkPlacement = "beside" | "here" | "system";
+
+interface LinkClickModifiers {
+  readonly metaKey: boolean;
+  readonly ctrlKey: boolean;
+  readonly shiftKey?: boolean | undefined;
+  readonly altKey?: boolean | undefined;
+  readonly button?: number | undefined;
+}
+
+/**
+ * Plain clicks follow the link-target setting and open beside the source pane; ⌘/Ctrl opens a
+ * tab in the source pane and Shift the system browser. Alt and middle clicks keep going to the
+ * system browser, where desktop link routers read the held key.
+ */
+export function resolvePaneLinkPlacement(input: {
+  readonly event: LinkClickModifiers;
+  readonly preference: BrowserLinkTarget;
+  readonly canOpenInApp: boolean;
+}): PaneLinkPlacement {
+  const { event } = input;
+  if (event.shiftKey || event.altKey || event.button === 1 || !input.canOpenInApp) return "system";
+  if (event.metaKey || event.ctrlKey) return "here";
+  return input.preference === "app" ? "beside" : "system";
+}
+
+/** macOS turns Control-click into a context menu, so that gesture arrives as `contextmenu`. */
+export function isMacControlClick(event: Pick<MouseEvent, "button" | "ctrlKey">): boolean {
+  return event.button === 0 && event.ctrlKey && isMacPlatform(navigator.platform);
+}
+
+function clickHint(modifier: "primary" | "shift" | null): string {
+  const click = m(msg({ context: "mouse click on a link" })`Click`);
+  if (modifier === null) return click;
+  const mac = isMacPlatform(navigator.platform);
+  if (modifier === "shift") return mac ? `⇧ ${click}` : `Shift+${click}`;
+  return mac ? `⌘ ${click}` : `Ctrl+${click}`;
+}
 
 function externalLinkContextMenuItems(options: {
-  readonly canOpenInPreview: boolean;
+  readonly href: string;
+  readonly canOpenInApp: boolean;
+  readonly canOpenHere: boolean;
+  readonly clickOpensInApp: boolean;
   readonly threadLinkAction?: "link-to-thread" | "unlink-from-thread" | undefined;
-}): readonly ContextMenuItem<ExternalLinkContextMenuAction>[] {
-  const items = (
-    options.canOpenInPreview
-      ? EXTERNAL_LINK_CONTEXT_MENU_ITEMS
-      : EXTERNAL_LINK_CONTEXT_MENU_ITEMS.filter((item) => item.id !== "open-in-preview")
-  ).map((item) => ({ id: item.id, label: m(item.label) }));
-  if (options.threadLinkAction === undefined) return items;
-  return [
+}): ContextMenuItem<ExternalLinkContextMenuAction>[] {
+  const items: ContextMenuItem<ExternalLinkContextMenuAction>[] = [
+    // A header with an icon renders the URL wrapped beside a button for that action.
     {
+      id: "copy-link",
+      label: options.href,
+      header: true,
+      icon: "copy",
+      detail: m(msg("Copy link")),
+    },
+  ];
+  const opens: ContextMenuItem<ExternalLinkContextMenuAction>[] = [];
+  if (options.canOpenInApp)
+    opens.push({
+      id: "open-in-app",
+      label: m(msg("T3 Browser")),
+      icon: "globe",
+      ...(options.clickOpensInApp ? { detail: clickHint(null) } : {}),
+    });
+  opens.push({
+    id: "open-external",
+    label: m(msg("System Browser")),
+    icon: "external-link",
+    detail: clickHint("shift"),
+  });
+  if (options.canOpenInApp && options.canOpenHere)
+    opens.push({
+      id: "open-here",
+      label: m(msg("Open in new tab")),
+      icon: "plus",
+      detail: clickHint("primary"),
+    });
+  items.push(
+    ...opens.map((item, index) => (index === 0 ? { ...item, separatorBefore: true } : item)),
+  );
+  if (options.threadLinkAction !== undefined)
+    items.push({
       id: options.threadLinkAction,
       label:
         options.threadLinkAction === "link-to-thread"
           ? m(msg("Link to thread"))
           : m(msg("Unlink from thread")),
-    },
-    ...items,
-  ];
+      separatorBefore: true,
+    });
+  return items;
 }
 
 interface ShowExternalLinkContextMenuOptions {
   readonly href: string;
   readonly position: { readonly x: number; readonly y: number };
-  readonly canOpenInPreview?: boolean;
+  readonly source?: ContextMenuSource | undefined;
+  /** In-app browser access for this link's thread. */
+  readonly canOpenInApp: boolean;
+  /** Whether a plain click on this link opens it in the in-app browser, for the hint. */
+  readonly clickOpensInApp: boolean;
   readonly threadLinkAction?: "link-to-thread" | "unlink-from-thread" | undefined;
-  readonly showContextMenu: (
-    items: readonly ContextMenuItem<ExternalLinkContextMenuAction>[],
-    position: { readonly x: number; readonly y: number },
-  ) => Promise<ExternalLinkContextMenuAction | null>;
-  readonly openInPreview: (href: string) => Promise<void>;
+  readonly openInApp: (href: string) => Promise<void>;
+  /** Opens a browser tab in the link's own pane; absent outside thread panes. */
+  readonly openHere?: ((href: string) => Promise<void>) | undefined;
   readonly openExternal: (href: string) => Promise<void>;
   readonly copyLink: (href: string) => Promise<unknown>;
   readonly updateThreadLink?: (href: string, linked: boolean) => Promise<void>;
@@ -92,13 +163,16 @@ export function resolveExternalWebLinkHost(href: string | undefined): string | n
   return resolveExternalWebLink(href)?.hostname || null;
 }
 
+/** The themed link menu; always the in-app menu so the URL header and hints render. */
 export async function showExternalLinkContextMenu({
   href,
   position,
-  canOpenInPreview = true,
+  source,
+  canOpenInApp,
+  clickOpensInApp,
   threadLinkAction,
-  showContextMenu,
-  openInPreview,
+  openInApp,
+  openHere,
   openExternal,
   copyLink,
   updateThreadLink,
@@ -106,9 +180,16 @@ export async function showExternalLinkContextMenu({
 }: ShowExternalLinkContextMenuOptions): Promise<void> {
   let action: ExternalLinkContextMenuAction | null;
   try {
-    action = await showContextMenu(
-      externalLinkContextMenuItems({ canOpenInPreview, threadLinkAction }),
+    action = await showContextMenuFallback(
+      externalLinkContextMenuItems({
+        href,
+        canOpenInApp,
+        canOpenHere: openHere !== undefined,
+        clickOpensInApp,
+        threadLinkAction,
+      }),
       position,
+      source,
     );
   } catch (cause) {
     reportFailure("show-link-context-menu", cause);
@@ -116,8 +197,10 @@ export async function showExternalLinkContextMenu({
   }
 
   try {
-    if (action === "open-in-preview") {
-      await openInPreview(href);
+    if (action === "open-in-app") {
+      await openInApp(href);
+    } else if (action === "open-here") {
+      await openHere?.(href);
     } else if (action === "open-external") {
       await openExternal(href);
     } else if (action === "copy-link") {

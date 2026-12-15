@@ -1,15 +1,17 @@
+import { mainBrowserFor, placeMainBrowser, useMainBrowsers } from "~/mainBrowserTabs";
 import {
   parseScopedThreadKey,
   scopedThreadKey,
   scopeThreadRef,
 } from "@t3tools/client-runtime/environment";
-import type {
-  DeviceServiceState,
-  EnvironmentId,
-  PreviewSessionSnapshot,
-  ScopedThreadRef,
-  ServerConfig,
-  ThreadId,
+import {
+  INCOGNITO_BROWSER_PROFILE_ID,
+  type DeviceServiceState,
+  type EnvironmentId,
+  type PreviewSessionSnapshot,
+  type ScopedThreadRef,
+  type ServerConfig,
+  type ThreadId,
 } from "@t3tools/contracts";
 import { AsyncResult, type Atom, type AtomRegistry } from "effect/reactivity";
 
@@ -41,11 +43,7 @@ import { readEnvironmentSupportsServerBrowser } from "../../state/entities";
 import { environmentSummaries } from "../../state/presentation";
 import { environmentServerConfigsAtom } from "../../state/server";
 
-/**
- * Shows browsers an agent or another client revealed for a thread: floating
- * over chat unless the open panel already has the tab, or focusing an existing
- * panel tab when the reveal is forced.
- */
+/** An agent reveal adds a background tab without navigating away from the focused pane. */
 export function revealServerTabs(
   threadRef: ScopedThreadRef,
   sessions: ReadonlyArray<PreviewSessionSnapshot>,
@@ -55,8 +53,8 @@ export function revealServerTabs(
   const hostRef = rightPanelHostRef(threadRef);
   for (const session of sessions) {
     const force = session.revealRequest?.force === true;
-    if (!options.autoShowFloatingPreview && !force) continue;
     if (hostRef !== threadRef) {
+      if (!options.autoShowFloatingPreview && !force) continue;
       // The host's panel cannot hold another thread's browser, so the tab floats over its chat.
       usePreviewMiniPlayerStore
         .getState()
@@ -67,13 +65,7 @@ export function revealServerTabs(
     const surface = panel?.surfaces.find(
       (surface) => surface.kind === "preview" && surface.resourceId === session.tabId,
     );
-    if (surface && force) {
-      useRightPanelStore.getState().revealSurface(threadRef, surface.id);
-      setActivePreviewTab(threadRef, session.tabId);
-      dockFloatingPreviewInPanel(threadRef);
-    } else if (!surface || !panel?.isOpen) {
-      usePreviewMiniPlayerStore.getState().open(threadRef, browserMiniPlayerSource(session.tabId));
-    }
+    if (!surface || !panel?.isOpen) placeMainBrowser(threadRef, session.tabId, true);
   }
 }
 
@@ -84,9 +76,14 @@ const isHiddenFromPanel = (session: PreviewSessionSnapshot, closingTabIds: Reado
 export function panelBrowserTabId(
   state: ThreadPreviewState,
   panelTabId: string | null,
+  threadRef?: ScopedThreadRef,
 ): string | null {
   const shown = (session: PreviewSessionSnapshot | undefined) =>
-    session && !isHiddenFromPanel(session, state.closingTabIds) ? session : undefined;
+    session &&
+    !isHiddenFromPanel(session, state.closingTabIds) &&
+    !(threadRef && mainBrowserFor(threadRef, session.tabId))
+      ? session
+      : undefined;
   return (
     shown(state.activeTabId ? state.sessions[state.activeTabId] : undefined)?.tabId ??
     shown(panelTabId ? state.sessions[panelTabId] : undefined)?.tabId ??
@@ -106,7 +103,40 @@ export function followPreviewSessions(
   previous?: ThreadPreviewState,
 ): void {
   if (readEnvironmentSupportsServerBrowser(threadRef.environmentId) && !state.listLoaded) return;
-  const sessions = Object.values(state.sessions);
+  const main = useMainBrowsers.getState();
+  const owner = scopedThreadKey(threadRef);
+  const mainTabIds = new Set<string>();
+  for (const tab of Object.values(main.tabs)) {
+    if (tab.owner !== owner) continue;
+    mainTabIds.add(tab.tabId);
+    const session = state.sessions[tab.tabId];
+    if (session) {
+      const url = session.navStatus._tag === "Idle" ? undefined : session.navStatus.url;
+      const restore =
+        url && state.serverEpoch && session.profileId !== INCOGNITO_BROWSER_PROFILE_ID
+          ? {
+              url,
+              epoch: state.serverEpoch,
+              ...(session.profileId === undefined ? {} : { profileId: session.profileId }),
+            }
+          : undefined;
+      if (
+        restore?.url !== tab.restore?.url ||
+        restore?.epoch !== tab.restore?.epoch ||
+        restore?.profileId !== tab.restore?.profileId
+      )
+        main.put({ ...tab, restore });
+    } else if (
+      // A session from an earlier server run is reopened when its tab is next shown.
+      !(tab.restore && tab.restore.epoch !== state.serverEpoch) &&
+      !state.suppressedTabIds.has(tab.tabId) &&
+      !state.closingTabIds.has(tab.tabId)
+    )
+      main.remove(tab.key);
+  }
+  const sessions = Object.values(state.sessions).filter(
+    (session) => !mainTabIds.has(session.tabId),
+  );
   // A closed popup returns to the tab that opened it, while that tab is still open.
   const openerTabIds = new Map<string, string>();
   for (const closed of Object.values(previous?.sessions ?? {})) {
@@ -179,7 +209,7 @@ function followThread(threadKey: string, threadRef: ScopedThreadRef): () => void
   return appAtomRegistry.subscribe(atom, (next) => {
     const before = previous;
     previous = next;
-    // Reveals run first so a revealed tab floats before it gains a panel tab.
+    // Claim revealed tabs before panel reconciliation sees them.
     const revealed = freshlyRevealedServerTabs(before, next);
     if (revealed.length > 0) {
       revealServerTabs(threadRef, revealed, {

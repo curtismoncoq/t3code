@@ -8,6 +8,7 @@ import { Link, Navigate, useNavigate, useRouterState } from "@tanstack/react-rou
 import { T, useMessages } from "gt-react";
 import { useEffect, useState } from "react";
 
+import { ThreadPanes } from "./ThreadPanes";
 import ChatView from "./ChatView";
 import { PoppedOutThreadState } from "./ThreadPopoutHost";
 import { BackgroundThreadContext, HiddenThreadContext } from "./chat/backgroundThread";
@@ -96,6 +97,8 @@ export function ThreadRouteView({
   );
   const serverThreadRef = target.kind === "server" ? target.threadRef : null;
   const serverThreadShell = useQuietThreadShell(serverThreadRef);
+  const draftSource = useQuietThreadShell(draftSession?.tabSource ?? null);
+  const paneSource = serverThreadShell ?? draftSource;
   // One view per thread: its own window has the chat, so this one offers the way back.
   const poppedOut = useThreadPopout(serverThreadRef) !== undefined;
   const shellStatus = useEnvironmentShellStatus(serverThreadRef?.environmentId ?? null);
@@ -271,7 +274,29 @@ export function ThreadRouteView({
       inert={background}
     >
       <BackgroundThreadContext value={background}>
-        <HiddenThreadContext value={background}>{view}</HiddenThreadContext>
+        <HiddenThreadContext value={background}>
+          {paneSource &&
+          !poppedOut &&
+          !hiddenByTagFilter &&
+          view &&
+          (target.kind === "draft" || renderState === "ready" || renderState === "loading") ? (
+            <ThreadPanes
+              source={paneSource}
+              draftKey={
+                draftSession
+                  ? scopedThreadKey({
+                      environmentId: draftSession.environmentId,
+                      threadId: draftSession.threadId,
+                    })
+                  : undefined
+              }
+            >
+              {view}
+            </ThreadPanes>
+          ) : (
+            view
+          )}
+        </HiddenThreadContext>
       </BackgroundThreadContext>
       {background ? null : redirect}
     </SidebarInset>

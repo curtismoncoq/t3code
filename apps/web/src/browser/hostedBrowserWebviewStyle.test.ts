@@ -16,4 +16,26 @@ describe("resolveHostedBrowserWebviewWrapperStyle", () => {
     expect(style.opacity).toBeGreaterThan(0);
     expect(style.opacity).toBeLessThan(0.05);
   });
+
+  it("disables pointer events on an active webview wrapper while pointer suppression is active", () => {
+    const rect = { x: 40, y: 80, width: 640, height: 480 };
+    expect(
+      resolveHostedBrowserWebviewWrapperStyle({
+        active: true,
+        renderingActive: true,
+        rect,
+        hiddenSize,
+      }).pointerEvents,
+    ).toBe("auto");
+
+    expect(
+      resolveHostedBrowserWebviewWrapperStyle({
+        active: true,
+        renderingActive: true,
+        pointerEventsDisabled: true,
+        rect,
+        hiddenSize,
+      }).pointerEvents,
+    ).toBe("none");
+  });
 });

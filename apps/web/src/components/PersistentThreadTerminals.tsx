@@ -1,3 +1,4 @@
+import { mainTerminalIds, useMainTerminals } from "~/mainTerminalTabs";
 import {
   AuthTerminalOperateScope,
   type EnvironmentId,
@@ -5,7 +6,7 @@ import {
   type ScopedThreadRef,
   type ThreadId,
 } from "@t3tools/contracts";
-import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import { scopedThreadKey, scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { projectScriptCwd, projectScriptRuntimeEnv } from "@t3tools/shared/projectScripts";
 import { resolveTerminalSessionLabel } from "@t3tools/shared/terminalLabelsCopy";
 import { useMessages } from "gt-react";
@@ -49,6 +50,7 @@ interface TerminalLaunchLocationWithEnv {
 }
 
 interface PersistentThreadTerminalDrawerProps {
+  workspace: string | undefined;
   threadRef: { environmentId: EnvironmentId; threadId: ThreadId };
   threadId: ThreadId;
   active: boolean;
@@ -63,6 +65,7 @@ interface PersistentThreadTerminalDrawerProps {
 }
 
 export const PersistentThreadTerminalDrawer = memo(function PersistentThreadTerminalDrawer({
+  workspace,
   threadRef,
   threadId,
   active,
@@ -90,6 +93,16 @@ export const PersistentThreadTerminalDrawer = memo(function PersistentThreadTerm
     selectThreadTerminalUiState(state.terminalUiStateByThreadKey, threadRef),
   );
   const visible = active && terminalUiState.terminalOpen;
+  const workspaceHeight = useTerminalUiStateStore((state) =>
+    workspace ? state.drawerHeightByWorkspace[workspace] : undefined,
+  );
+  const setWorkspaceHeight = useTerminalUiStateStore((state) => state.setWorkspaceDrawerHeight);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Seed the persisted workspace preference from the first visible drawer's existing size.
+  useEffect(() => {
+    if (visible && workspace && workspaceHeight === undefined) {
+      setWorkspaceHeight(workspace, terminalUiState.terminalHeight);
+    }
+  }, [visible, workspace, workspaceHeight, setWorkspaceHeight, terminalUiState.terminalHeight]);
   const metadata = useTerminalDrawerSessions(threadRef.environmentId, threadId);
   const knownTerminalSessions = metadata?.sessions;
   const snapshotId = metadata?.snapshotId;
@@ -99,6 +112,8 @@ export const PersistentThreadTerminalDrawer = memo(function PersistentThreadTerm
   const panelTerminalIds = new Set(
     panelSurfaces.flatMap((surface) => (surface.kind === "terminal" ? surface.terminalIds : [])),
   );
+  const tabs = useMainTerminals((state) => state.tabs);
+  for (const id of mainTerminalIds(scopedThreadKey(threadRef), tabs)) panelTerminalIds.add(id);
   const drawerTerminalSessions =
     knownTerminalSessions?.filter((session) => !panelTerminalIds.has(session.target.terminalId)) ??
     [];
@@ -160,7 +175,8 @@ export const PersistentThreadTerminalDrawer = memo(function PersistentThreadTerm
     : {};
 
   const setTerminalHeight = (height: number) => {
-    storeSetTerminalHeight(threadRef, height);
+    if (workspace) setWorkspaceHeight(workspace, height);
+    else storeSetTerminalHeight(threadRef, height);
   };
 
   const launchDrawerTerminal = (place: (terminalId: string) => void) => {
@@ -225,7 +241,7 @@ export const PersistentThreadTerminalDrawer = memo(function PersistentThreadTerm
             worktreePath={effectiveWorktreePath}
             runtimeEnv={runtimeEnv}
             visible={visible}
-            height={terminalUiState.terminalHeight}
+            height={workspaceHeight ?? terminalUiState.terminalHeight}
             composerHeight={composerHeight}
             // Known-session order is MRU and changes on focus; persisted store order keeps sidebar labels stable.
             terminalIds={
@@ -256,6 +272,7 @@ export const PersistentThreadTerminalDrawer = memo(function PersistentThreadTerm
 });
 
 export interface PersistentThreadTerminalPanelProps {
+  main?: boolean;
   visible: boolean;
   threadRef: ScopedThreadRef;
   surface: Extract<RightPanelSurface, { kind: "terminal" }>;
@@ -274,6 +291,7 @@ export interface PersistentThreadTerminalPanelProps {
 }
 
 export const PersistentThreadTerminalPanel = memo(function PersistentThreadTerminalPanel({
+  main,
   visible,
   threadRef,
   surface,
@@ -353,7 +371,7 @@ export const PersistentThreadTerminalPanel = memo(function PersistentThreadTermi
   return (
     <Suspense fallback={null}>
       <ThreadTerminalDrawer
-        mode="panel"
+        mode={main ? "main" : "panel"}
         visible={visible}
         threadRef={threadRef}
         threadId={threadRef.threadId}

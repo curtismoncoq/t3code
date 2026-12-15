@@ -1,3 +1,6 @@
+import { use } from "react";
+import { createPortal } from "react-dom";
+import { ThreadPaneContext } from "./threadPaneContext";
 import { usePreviewPanelInlineSize } from "../../hooks/usePreviewPanelInlineSize";
 import { RightPanelSheet } from "../RightPanelSheet";
 import { RightPanelTabs, type RightPanelTabsProps } from "../RightPanelTabs";
@@ -27,12 +30,17 @@ export function ChatRightPanel(props: ChatRightPanelProps) {
     layoutControls,
     ...tabs
   } = props;
+  const pane = use(ThreadPaneContext);
   const inlineSize = usePreviewPanelInlineSize({
-    container: workspaceLayoutElement,
+    container: pane?.panelRow ?? workspaceLayoutElement,
     widthStorageKey,
   });
   if (!sheet) {
-    return <RightPanelTabs {...tabs} mode="inline" maximized={maximized} inlineSize={inlineSize} />;
+    const panel = (
+      <RightPanelTabs {...tabs} mode="inline" maximized={maximized} inlineSize={inlineSize} />
+    );
+    if (!pane) return panel;
+    return pane.panelRow ? createPortal(panel, pane.panelRow) : null;
   }
   return (
     <RightPanelSheet

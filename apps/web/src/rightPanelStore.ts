@@ -1805,6 +1805,39 @@ export function withoutConversationSurfaces(state: ThreadRightPanelState): Threa
   return fallback ? { ...state, surfaces, activeSurfaceId: fallback.id } : EMPTY_THREAD_STATE;
 }
 
+const groupPanelLayouts = new Map<string, { open: boolean; inline: boolean }>();
+
+/** Share geometry only. Surface ids, files, terminals and preview sessions belong to their thread. */
+export function bindGroupPanelLayout(workspace: string, threadKey: string) {
+  const layout = groupPanelLayouts.get(workspace);
+  if (layout) {
+    const state = useRightPanelStore.getState();
+    const panel = state.byThreadKey[threadKey] ?? EMPTY_THREAD_STATE;
+    const details =
+      state.threadPanelVisibilityByThreadKey[threadKey] ?? DEFAULT_THREAD_PANEL_VISIBILITY;
+    if (panel.isOpen !== layout.open || details.inlineOpen !== layout.inline) {
+      useRightPanelStore.setState({
+        byThreadKey: updateThreadStateMap(state.byThreadKey, threadKey, (current) => ({
+          ...current,
+          isOpen: layout.open,
+        })),
+        threadPanelVisibilityByThreadKey: updateThreadPanelVisibilityMap(
+          state.threadPanelVisibilityByThreadKey,
+          threadKey,
+          () => ({ inlineOpen: layout.inline, popoverOpen: false }),
+        ),
+      });
+    }
+  }
+  return () => {
+    const state = useRightPanelStore.getState();
+    groupPanelLayouts.set(workspace, {
+      open: state.byThreadKey[threadKey]?.isOpen ?? false,
+      inline: state.threadPanelVisibilityByThreadKey[threadKey]?.inlineOpen ?? true,
+    });
+  };
+}
+
 export function selectThreadRightPanelState(
   byThreadKey: Record<string, ThreadRightPanelState>,
   ref: ScopedThreadRef | null | undefined,

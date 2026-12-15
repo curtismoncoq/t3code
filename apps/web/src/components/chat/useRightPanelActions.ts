@@ -141,11 +141,16 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     open(activeThreadRef, "diff");
   };
   const onToggleDiffStable = useStableCallback(onToggleDiff);
-  const createBrowserSurface = (profileId?: string, duplicateFrom?: PreviewSessionSnapshot) => {
+  const createBrowserSurface = (
+    profileId?: string,
+    duplicateFrom?: PreviewSessionSnapshot,
+    onCreated?: (tabId: string) => void,
+  ) => {
     if (!activeThreadRef || !canOperatePreview) return;
     void addBrowserSurface({
       threadRef: activeThreadRef,
       openPreview,
+      onCreated,
       ...(profileId === undefined ? {} : { profileId }),
       ...(duplicateFrom === undefined ? {} : { duplicateFrom }),
     }).then((result) => {
@@ -244,6 +249,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     const tabId = panelBrowserTabId(
       activePreviewState,
       panelSurface?.kind === "preview" ? panelSurface.resourceId : null,
+      activeThreadRef,
     );
     if (tabId) {
       useRightPanelStore.getState().openBrowser(activeThreadRef, tabId);
