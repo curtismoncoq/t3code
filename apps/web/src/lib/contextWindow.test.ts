@@ -6,7 +6,7 @@ import { formatContextWindowCompactionMessage } from "../components/chat/compact
 import * as DateTime from "effect/DateTime";
 import { ContextTransferId, ProviderThreadId, RunId, ThreadId } from "@t3tools/contracts";
 import { makeThreadProjectionFixture } from "../test-fixtures";
-import { formatContextWindowTokens } from "./contextWindow";
+import { contextUsageReading, formatContextWindowTokens } from "./contextWindow";
 import {
   deriveLatestContextWindowSnapshot,
   latestProviderTurnTokenUsage,
@@ -193,5 +193,59 @@ describe("formatContextWindowTokens", () => {
     expect(
       [1_500, 12_000, 1_500_000].map((value) => formatContextWindowTokens(value, "de")),
     ).toEqual(["1,5k", "12k", "1,5m"]);
+  });
+});
+
+describe("contextUsageReading", () => {
+  const reading = (usedTokens: number, maxTokens: number | null) => {
+    const snapshot = deriveLatestContextWindowSnapshot(
+      [],
+      decodeTokenUsage({ usedTokens, maxTokens, updatedAt: "2026-06-20T00:00:00.000Z" }),
+    );
+    return contextUsageReading(snapshot!);
+  };
+
+  it("turns amber from exactly 50% and red from exactly 75%", () => {
+    expect(
+      [4_999_999, 5_000_000, 7_499_999, 7_500_000, 10_000_000].map((used) => {
+        const { tone, percent } = reading(used, 10_000_000);
+        return [tone, percent];
+      }),
+    ).toEqual([
+      ["neutral", 49],
+      ["warning", 50],
+      ["warning", 74],
+      ["error", 75],
+      ["error", 100],
+    ]);
+  });
+
+  it("reports no percent, remaining or tone without a reported capacity", () => {
+    expect(reading(900_000, null)).toEqual({
+      percent: null,
+      tone: "neutral",
+      maxTokens: null,
+      remainingTokens: null,
+      threshold: null,
+    });
+  });
+
+  it("reads the post-compaction count and drops a threshold that was not reported", () => {
+    const snapshot = deriveLatestContextWindowSnapshot(
+      [compactionEntry(null)],
+      decodeTokenUsage({
+        usedTokens: 9_000,
+        maxTokens: 10_000,
+        autoCompactThreshold: 8_000,
+        updatedAt: "2026-06-19T23:55:00.000Z",
+      }),
+    );
+    expect(contextUsageReading(snapshot!)).toEqual({
+      percent: 20,
+      tone: "neutral",
+      maxTokens: 10_000,
+      remainingTokens: 8_000,
+      threshold: null,
+    });
   });
 });

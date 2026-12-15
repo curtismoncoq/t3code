@@ -1882,6 +1882,11 @@ export default function ChatView(props: ChatViewProps) {
     isCompacting,
     runlessWorkStartedAt,
   });
+  // Only a provider thread with a live session can describe what fills its window.
+  const contextUsageInput =
+    serverProjection != null && activeProviderThread?.providerSessionId != null
+      ? { threadId: serverProjection.thread.id, providerThreadId: activeProviderThread.id }
+      : null;
   const activeContextWindow = deriveLatestContextWindowSnapshot(
     serverVisibleTurnItems ?? [],
     activeThreadLiveTokenUsage,
@@ -4616,6 +4621,8 @@ export default function ChatView(props: ChatViewProps) {
                                       : composerBannerItems
                                   }
                                   resumeCompactionTokens={resumeCompactionTokens}
+                                  contextWindow={activeContextWindow}
+                                  contextUsageInput={contextUsageInput}
                                   keepFullHistory={keepFullHistory}
                                   onToggleKeepFullHistory={toggleKeepFullHistoryStable}
                                   sideChatAvailable={sideChat.available}

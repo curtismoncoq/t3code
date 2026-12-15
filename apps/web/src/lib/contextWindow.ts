@@ -1,3 +1,5 @@
+import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
+
 const formats = new Map<string, Intl.NumberFormat>();
 
 function formatFraction(value: number, locale: string | undefined): string {
@@ -28,4 +30,33 @@ export function formatContextWindowTokens(
     return `${Math.round(value / 1_000)}k`;
   }
   return `${formatFraction(Math.round(value / 100_000) / 10, locale)}m`;
+}
+
+export type ContextUsageTone = "neutral" | "warning" | "error";
+
+/** What the composer ring shows, from reported values only: unknown capacity yields no percent. */
+export function contextUsageReading(
+  usage: Pick<
+    ContextWindowSnapshot,
+    "maxTokens" | "remainingTokens" | "usedPercentage" | "autoCompactThreshold"
+  >,
+) {
+  const maxTokens = usage.maxTokens != null && usage.maxTokens > 0 ? usage.maxTokens : null;
+  const exact =
+    maxTokens !== null && usage.usedPercentage !== null
+      ? Math.max(0, Math.min(100, usage.usedPercentage))
+      : null;
+  const tone: ContextUsageTone =
+    exact === null ? "neutral" : exact >= 75 ? "error" : exact >= 50 ? "warning" : "neutral";
+  return {
+    // Floored so the label never reads 50% or 75% before the colour changes.
+    percent: exact === null ? null : Math.floor(exact),
+    tone,
+    maxTokens,
+    remainingTokens: maxTokens === null ? null : usage.remainingTokens,
+    threshold:
+      usage.autoCompactThreshold != null && usage.autoCompactThreshold > 0
+        ? usage.autoCompactThreshold
+        : null,
+  };
 }

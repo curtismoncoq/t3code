@@ -5,6 +5,7 @@ import { type AppModelOption } from "../../modelSelection";
 import { useGT, useMessages } from "gt-react";
 import { CircleAlertIcon } from "lucide-react";
 import { CompactComposerControlsMenu } from "./CompactComposerControlsMenu";
+import { ComposerContextRing } from "./ComposerContextRing";
 import { ComposerControl } from "./ComposerControl";
 import {
   ComposerFooterModeControls,
@@ -88,6 +89,8 @@ export function ComposerControlsBar(props: {
   onModelPickerOpenChange: (open: boolean) => void;
   modelPickerIconClassName: string | undefined;
   getModelDisabledReason: ChatComposerProps["getModelDisabledReason"];
+  contextWindow: ChatComposerProps["contextWindow"];
+  contextUsageInput: ChatComposerProps["contextUsageInput"];
 }) {
   const {
     environmentId,
@@ -269,6 +272,16 @@ export function ComposerControlsBar(props: {
   ) : (
     <>
       {composerModelPicker}
+      {props.contextWindow ? (
+        <ComposerContextRing
+          usage={props.contextWindow}
+          source={
+            props.contextUsageInput === null
+              ? null
+              : { environmentId, input: props.contextUsageInput }
+          }
+        />
+      ) : null}
 
       <>
         {restingBlockDefs.map((def, index) => {

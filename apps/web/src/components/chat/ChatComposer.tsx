@@ -33,6 +33,7 @@ import {
 import type {
   KeybindingCommand,
   AssistantCitation,
+  OrchestrationV2GetContextUsageInput,
   ComposerContextId,
   ResponseContextRecord,
   ChatAttachment as ContractChatAttachment,
@@ -64,6 +65,7 @@ import {
   PRIMARY_LOCAL_ENVIRONMENT_ID,
 } from "@t3tools/contracts";
 import type { EnvironmentConnectionPresentation } from "@t3tools/client-runtime/connection";
+import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -492,6 +494,10 @@ export interface ChatComposerProps {
   /** The Scroll to end button is showing just above the composer, where the level pill floats. */
   scrollToEndShown?: boolean;
   resumeCompactionTokens: number | null;
+  /** The thread's reported context usage, shown as a ring beside the model picker. */
+  contextWindow: ContextWindowSnapshot | null;
+  /** The live provider thread the ring may ask for a breakdown; null keeps the reported totals. */
+  contextUsageInput: OrchestrationV2GetContextUsageInput | null;
   keepFullHistory: boolean;
   onToggleKeepFullHistory: () => void;
   onUsageLimitsCommand?: (() => void) | undefined;
@@ -3209,6 +3215,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         onModelPickerOpenChange={setIsComposerModelPickerOpen}
         modelPickerIconClassName={composerProviderState.modelPickerIconClassName}
         getModelDisabledReason={getModelDisabledReason}
+        contextWindow={props.contextWindow}
+        contextUsageInput={props.contextUsageInput}
       />
     </RuntimeModeLimitsTargetContext>
   );

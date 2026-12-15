@@ -18,7 +18,7 @@ const COLLISION_PADDING = 5;
 
 const TooltipProvider = TooltipPrimitive.Provider;
 
-export type TooltipVariant = "default" | "glass" | "code" | "path";
+export type TooltipVariant = "default" | "glass" | "code" | "path" | "card";
 
 type TooltipActionsRef = RefObject<TooltipPrimitive.Root.Actions | null>;
 
@@ -183,10 +183,15 @@ function TooltipPopup({
             "relative flex origin-(--transform-origin) rounded-md text-popover-foreground text-xs transition-[scale,opacity] before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-md)-1px)] before:shadow-[0_1px_--theme(--color-black/4%)] data-ending-style:scale-98 data-starting-style:scale-98 data-ending-style:opacity-0 data-starting-style:opacity-0 data-instant:duration-0 dark:before:shadow-[0_-1px_--theme(--color-white/6%)]",
             variant === "glass"
               ? "dropdown-glass shadow-xl shadow-black/25 before:hidden"
-              : "border bg-popover not-dark:bg-clip-padding shadow-md/5",
+              : variant === "card"
+                ? // The thread details card's surface, for rich details its content lays out itself.
+                  "dropdown-glass isolate overflow-hidden rounded-2xl before:hidden"
+                : "border bg-popover not-dark:bg-clip-padding shadow-md/5",
             variant === "code" || variant === "path"
               ? "wrap-anywhere text-left font-mono text-[11px] leading-relaxed"
-              : "max-w-80 wrap-anywhere whitespace-normal leading-snug",
+              : variant === "card"
+                ? "max-w-(--available-width)"
+                : "max-w-80 wrap-anywhere whitespace-normal leading-snug",
             variant === "code" && "max-w-120",
             variant === "path" &&
               "max-w-[min(30rem,var(--available-width))] data-open:pointer-events-auto",
@@ -195,7 +200,10 @@ function TooltipPopup({
           data-slot="tooltip-popup"
           {...props}
         >
-          <div className="min-w-0 px-2 py-1" data-slot="tooltip-viewport">
+          <div
+            className={cn("min-w-0", variant !== "card" && "px-2 py-1")}
+            data-slot="tooltip-viewport"
+          >
             {variant === "path" && typeof children === "string" ? (
               <TooltipPath>{children}</TooltipPath>
             ) : (
