@@ -22,6 +22,7 @@ import { trackRequiredChunkLoad } from "../../lib/chunkReloadGuard";
 import type { SideChatParentPanel } from "../../lib/sideChatPane";
 import {
   type FileTabMode,
+  type RightPanelIcon,
   type RightPanelSurface,
   useRightPanelStore,
 } from "../../rightPanelStore";
@@ -78,7 +79,9 @@ interface RightPanelFileProps {
 }
 
 export function RightPanelSurfaceContent(props: {
+  /** Null while the panel shows no tab, which under Linked items is its list. */
   readonly surface: RightPanelSurface | null;
+  readonly activeIcon: RightPanelIcon | undefined;
   readonly activeSurfaceId: string | null;
   readonly threadRef: ScopedThreadRef;
   /** Null for a new thread that has no server thread yet. */
@@ -109,7 +112,13 @@ export function RightPanelSurfaceContent(props: {
 }) {
   const { surface, threadRef, visible, onCloseSurface } = props;
   const gt = useGT();
-  if (surface === null) return null;
+  if (surface === null) {
+    return props.activeIcon === "linked-items" ? (
+      <Suspense fallback={null}>
+        <ThreadPullRequestsPanel threadRef={threadRef} />
+      </Suspense>
+    ) : null;
+  }
   switch (surface.kind) {
     case "preview":
       return (
@@ -255,12 +264,6 @@ export function RightPanelSurfaceContent(props: {
               });
             }}
           />
-        </Suspense>
-      );
-    case "pull-requests":
-      return (
-        <Suspense fallback={null}>
-          <ThreadPullRequestsPanel threadRef={threadRef} />
         </Suspense>
       );
     case "subagents":

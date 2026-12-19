@@ -74,6 +74,7 @@ export function useThreadLinkedPullRequest(input: {
     );
     if (
       openSurface?.kind === "pull-request" &&
+      openSurface.own &&
       persisted !== null &&
       openSurface.projectId === persisted.projectId &&
       openSurface.repository.toLowerCase() === persisted.repository.toLowerCase() &&
@@ -81,7 +82,7 @@ export function useThreadLinkedPullRequest(input: {
     ) {
       useRightPanelStore
         .getState()
-        .openPullRequest(serverThreadRef, withPullRequestUrlHost(replacement));
+        .openPullRequest(serverThreadRef, { ...withPullRequestUrlHost(replacement), own: true });
     }
 
     relinkWriteRef.current = relinkWriteRef.current.then(async () => {

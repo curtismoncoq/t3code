@@ -224,6 +224,7 @@ import {
   bindGroupPanelLayout,
   selectThreadPanelOpen,
   selectThreadRightPanelState,
+  showsLinkedItemsList,
   withoutConversationSurfaces,
   useRightPanelStore,
 } from "../rightPanelStore";
@@ -2452,9 +2453,6 @@ export default function ChatView(props: ChatViewProps) {
   const visiblePullRequestCount = visiblePullRequests.length;
   const pullRequestsSurfaceAvailable =
     isServerThread && supportsThreadPullRequests && visiblePullRequestCount > 0;
-  const linkedItemsSurfaceAvailable =
-    pullRequestsSurfaceAvailable ||
-    (isServerThread && (activeThreadShell?.issues?.length ?? 0) > 0);
   const { eligible: projectedSubagents, rolledBackOnlyChildThreadIds } =
     partitionProjectionSubagents(serverProjection);
   const pendingSubagentTasks = (activeThreadShell?.pendingBackgroundTasks ?? []).flatMap((task) =>
@@ -2954,7 +2952,6 @@ export default function ChatView(props: ChatViewProps) {
     canMaximizeRightPanel,
     rightPanelMaximized,
     supportsPullRequests,
-    pullRequestsSurfaceAvailable: linkedItemsSurfaceAvailable,
     subagentsSurfaceAvailable,
     gitCwd,
     activeProjectCwd,
@@ -3350,6 +3347,7 @@ export default function ChatView(props: ChatViewProps) {
   const closeActiveRightPanelSurfaceStable = useStableCallback(() => {
     if (rightPanelTabsRef.current?.closeSelectedTabs()) return;
     if (activeRightPanelSurface) closeRightPanelSurface(activeRightPanelSurface);
+    else if (showsLinkedItemsList(rightPanelState)) closePreviewPanelStable();
   });
 
   useChatShortcuts({
@@ -3414,7 +3412,7 @@ export default function ChatView(props: ChatViewProps) {
           if (!event.repeat) closeMainTabRef.current();
           return;
         }
-        if (!activeRightPanelSurface) return false;
+        if (!activeRightPanelSurface && !showsLinkedItemsList(rightPanelState)) return false;
         if (!event.repeat) closeActiveRightPanelSurfaceStable();
       },
       "thread.copyReference": ({ event }) => {
@@ -4037,6 +4035,7 @@ export default function ChatView(props: ChatViewProps) {
   const rightPanelContent = activeThreadRef ? (
     <RightPanelSurfaceContent
       surface={renderedRightPanelSurface}
+      activeIcon={renderedRightPanelState?.activeIcon}
       activeSurfaceId={activeRightPanelSurface?.id ?? null}
       threadRef={activeThreadRef}
       serverThreadRef={routeKind === "server" ? routeThreadRef : null}
@@ -5022,7 +5021,7 @@ export default function ChatView(props: ChatViewProps) {
           diffAvailable={diffAvailable}
           filesAvailable={activeProject !== null}
           pullRequestAvailable={pullRequestSurfaceAvailable}
-          pullRequestsAvailable={linkedItemsSurfaceAvailable}
+          pullRequestsAvailable={isServerThread}
           deviceAvailable={activeThreadRef !== null}
           subagentsAvailable={subagentsSurfaceAvailable}
           subagentsStatus={subagentsTabStatus}

@@ -145,10 +145,12 @@ describe("rightPanelStore", () => {
   });
 
   const completedDiff = { kind: "diff", turnId: RunId.make("turn-1") } as const;
+  const linkedItemsOffer = { kind: "linked-items", key: "pr-1" } as const;
   const linkedPullRequest = pullRequestSurface({
     projectId: "project-a",
     repository: "pingdotgg/t3code",
     number: 42,
+    own: true,
   });
 
   it.each([
@@ -185,9 +187,7 @@ describe("rightPanelStore", () => {
 
     expect(store.openProactive(refA, completedDiff, revision)).toBe(false);
     expect(store.openProactive(refA, linkedPullRequest, revision)).toBe(false);
-    expect(
-      store.openProactive(refA, { id: "pull-requests", kind: "pull-requests" }, revision),
-    ).toBe(false);
+    expect(store.openProactive(refA, linkedItemsOffer, revision)).toBe(false);
     const { isOpen, activeSurfaceId, surfaces } = selectThreadRightPanelState(
       useRightPanelStore.getState().byThreadKey,
       refA,
@@ -200,18 +200,23 @@ describe("rightPanelStore", () => {
   });
 
   it.each([
-    { name: "Linked items", surface: { id: "pull-requests", kind: "pull-requests" } as const },
-    { name: "linked pull request", surface: linkedPullRequest },
+    { name: "Linked items", offer: linkedItemsOffer },
+    { name: "pull request", offer: linkedPullRequest },
   ])(
-    "keeps a closed proactive $name tab closed when the thread is revisited",
-    async ({ surface }) => {
+    "keeps a closed proactive $name view closed when the thread is revisited",
+    async ({ offer }) => {
       const store = useRightPanelStore.getState();
-      expect(store.openProactive(refA, surface, store.getUserActionRevision(refA))).toBe(true);
+      expect(store.openProactive(refA, offer, store.getUserActionRevision(refA))).toBe(true);
+      expect(store.openProactive(refA, completedDiff, store.getUserActionRevision(refA))).toBe(
+        false,
+      );
 
-      store.closeSurface(refA, surface.id);
+      store.close(refA);
       await reloadRightPanelStore();
-      expect(store.openProactive(refA, surface, store.getUserActionRevision(refA))).toBe(false);
-      expect(selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA)).toBeNull();
+      expect(store.openProactive(refA, offer, store.getUserActionRevision(refA))).toBe(false);
+      expect(
+        selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA).isOpen,
+      ).toBe(false);
     },
   );
 
@@ -840,13 +845,62 @@ describe("rightPanelStore", () => {
     expect(state()).toMatchObject({ isOpen: true, activeIcon: "files" });
   });
 
-  it("drops panel state saved before the icon bar", async () => {
+  it("returns Linked items to its list when its last tab closes or the list is asked for", () => {
+    const store = useRightPanelStore.getState();
+    const state = () =>
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA);
+    const list = { isOpen: true, activeIcon: "linked-items", activeSurfaceId: null };
+    const issue = (key: string) => ({ projectId: "p", tracker: "github", scope: "o/r", key });
+
+    store.openIssue(refA, issue("1"));
+    const firstId = state().activeSurfaceId!;
+    store.closeSurface(refA, firstId);
+    expect(state()).toMatchObject({ ...list, surfaces: [] });
+
+    store.close(refA);
+    store.toggleVisibility(refA);
+    expect(state()).toMatchObject(list);
+
+    store.openIssue(refA, issue("1"));
+    store.showIcon(refA, "files");
+    store.showIcon(refA, "linked-items");
+    expect(state()).toMatchObject({ activeIcon: "linked-items", activeSurfaceId: firstId });
+
+    // The list keeps the tabs open, and is what the icon returns to from then on.
+    store.showLinkedItems(refA);
+    expect(state()).toMatchObject({ ...list, surfaces: [{ id: firstId }] });
+    store.open(refA, "diff");
+    store.showIcon(refA, "linked-items");
+    expect(state()).toMatchObject({ ...list, surfaces: [{ id: firstId }, { id: "diff" }] });
+  });
+
+  it("keeps the thread's own pull request apart from linked ones", () => {
+    const store = useRightPanelStore.getState();
+    const state = () =>
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA);
+    const target = { projectId: "project-a", repository: "pingdotgg/t3code", number: 42 };
+
+    store.openPullRequest(refA, { ...target, own: true });
+    expect(state().activeIcon).toBe("pull-request");
+    store.openPullRequest(refA, target);
+    expect(state().activeIcon).toBe("linked-items");
+    expect(state().surfaces).toHaveLength(2);
+
+    // A new pull request on the branch takes the icon over; the icon has no tabs.
+    store.openPullRequest(refA, { ...target, number: 43, own: true });
+    expect(state().activeIcon).toBe("pull-request");
+    expect(
+      state().surfaces.map((surface) => surface.kind === "pull-request" && surface.number),
+    ).toEqual([42, 43]);
+  });
+
+  it("drops panel state saved before Linked items had a list of its own", async () => {
     const store = useRightPanelStore.getState();
     store.open(refA, "diff");
     const { storage, name } = useRightPanelStore.persist.getOptions();
     const persisted = await storage!.getItem(name!);
     useRightPanelStore.setState(useRightPanelStore.getInitialState());
-    await storage!.setItem(name!, { ...persisted!, version: 17 });
+    await storage!.setItem(name!, { ...persisted!, version: 18 });
     await useRightPanelStore.persist.rehydrate();
     expect(useRightPanelStore.getState().byThreadKey).toEqual({});
   });

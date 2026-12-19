@@ -76,7 +76,6 @@ const isClosedViewEntry = (entry: unknown): entry is ClosedViewEntry => {
   switch (surface.kind) {
     case "diff":
     case "files":
-    case "pull-requests":
     case "subagents":
       return surface.id === surface.kind;
     case "preview":
@@ -111,6 +110,7 @@ const isClosedViewEntry = (entry: unknown): entry is ClosedViewEntry => {
         typeof surface.repository === "string" &&
         Number.isSafeInteger(surface.number) &&
         surface.number > 0 &&
+        (surface.own === undefined || surface.own === true) &&
         (surface.environmentId === undefined || typeof surface.environmentId === "string") &&
         (surface.host === undefined || typeof surface.host === "string") &&
         (surface.url === undefined || typeof surface.url === "string")

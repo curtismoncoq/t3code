@@ -7696,7 +7696,6 @@
   "102c7f0fb471514a": "Os arquivos só estão disponíveis com um projeto aberto.",
   "f50dec606ae09c8d": "O diff só está disponível para threads do servidor em repositórios Git.",
   "8bd90cda18ebade3": "O branch desta thread ainda não tem pull request.",
-  "a6eca6c52b605d23": "Esta thread não tem itens vinculados.",
   "7c0ef22b4d86d3b2": "Os dispositivos só estão disponíveis a partir de uma thread.",
   "55c60f20f43cc38d": "Disponível só no app para desktop.",
   "867cd06c54968cc5": "Disponível com um projeto aberto.",
@@ -23500,5 +23499,8 @@
   "fa7de5b27d4622aa": "Abrir em nova aba",
   "60f6cc39d8c1f77b": "Onde os links do chat e do terminal abrem. No app, os links abrem ao lado do chat. Segure ⌘ ou Ctrl ao clicar para abrir uma aba no mesmo painel, ou Shift para usar seu navegador padrão.",
   "a84d30068d68c49c": "Outros",
-  "ebd5e7a2c7a41e9f": "Visualizações do painel"
+  "ebd5e7a2c7a41e9f": "Visualizações do painel",
+  "8e4718c779c60cce": "Concluída",
+  "512c0fd8ae5f4b68": "Arquivada",
+  "7de6cc7b1fe0d9e6": "Threads"
 }

@@ -161,7 +161,7 @@ test(
     await browser.setViewport({ width: 1440, height: 900 });
     await t3.open(thread);
     await screen.getByRole("button", "Toggle right panel", { exact: true }).tap();
-    await screen.getByRole("button", "Linked items L", { exact: true }).tap();
+    await screen.getByRole("button", "Linked items", { exact: true }).tap();
     await screen.getByRole("link", new RegExp(`^#42 ${title}`)).tap();
     const mergedIcon = browser.locator('[data-active-tab="true"] svg.lucide-git-merge');
     await screen.getByText("Merged", { exact: true }).waitFor();

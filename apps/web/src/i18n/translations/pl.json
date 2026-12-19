@@ -8464,7 +8464,6 @@
   "102c7f0fb471514a": "Pliki są dostępne tylko wtedy, gdy projekt jest otwarty.",
   "f50dec606ae09c8d": "Diff jest dostępny tylko dla wątków serwera w repozytoriach Git.",
   "8bd90cda18ebade3": "Gałąź tego wątku nie ma jeszcze pull requesta.",
-  "a6eca6c52b605d23": "Ten wątek nie ma powiązanych elementów.",
   "7c0ef22b4d86d3b2": "Urządzenia są dostępne tylko z wątku.",
   "55c60f20f43cc38d": "Dostępne tylko w aplikacji desktopowej.",
   "867cd06c54968cc5": "Dostępne, gdy projekt jest otwarty.",
@@ -25174,5 +25173,8 @@
   "fa7de5b27d4622aa": "Otwórz w nowej karcie",
   "60f6cc39d8c1f77b": "Gdzie otwierają się linki z czatu i terminala. W aplikacji linki otwierają się obok czatu. Przytrzymaj ⌘ lub Ctrl podczas klikania, aby otworzyć kartę w tym samym panelu, albo Shift, aby użyć domyślnej przeglądarki.",
   "a84d30068d68c49c": "Inne",
-  "ebd5e7a2c7a41e9f": "Widoki panelu"
+  "ebd5e7a2c7a41e9f": "Widoki panelu",
+  "8e4718c779c60cce": "Dokończony",
+  "512c0fd8ae5f4b68": "Zarchiwizowany",
+  "7de6cc7b1fe0d9e6": "Wątki"
 }

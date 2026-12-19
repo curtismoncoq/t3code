@@ -3,7 +3,6 @@ import { contextMenuSourceOf } from "../contextMenuSource";
 import {
   preloadPullRequestDetailPanel,
   preloadRightPanelSurface,
-  preloadThreadPullRequestsPanel,
 } from "./chat/rightPanelSurfacePreload";
 import { m, type MessageResolver } from "../i18n/messages";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
@@ -246,7 +245,6 @@ const SURFACE_DISABLED_REASONS = {
   files: msg("Files are only available when a project is open."),
   diff: msg("Diff is only available for server threads in Git repositories."),
   pullRequest: msg("This thread's branch has no pull request yet."),
-  pullRequests: msg("This thread has no linked items."),
   device: msg("Devices are only available from a thread."),
   subagents: msg("This thread has no subagents yet."),
   sideChat: msg("Side chats start after the first message."),
@@ -288,9 +286,9 @@ const ICON_EMPTY_HINTS = {
   others: SURFACE_UNAVAILABLE_HINTS.terminal,
 } as const satisfies Record<RightPanelIcon, unknown>;
 
-/** Files, Diff and Pull request open from the icon bar alone, so they have no + menu. */
+/** The other icons open from the icon bar alone, or from Linked items' list, so they have no + menu. */
 const iconOwnsAddMenu = (icon: RightPanelIcon | undefined) =>
-  icon === undefined || icon === "linked-items" || icon === "side-chat" || icon === "others";
+  icon === undefined || icon === "side-chat" || icon === "others";
 
 type TabContextMenuAction =
   | "open-in-main-view"
@@ -490,22 +488,13 @@ function RightPanelEmptyState(props: {
     {
       label: msg("Pull request"),
       kind: "pull-request",
+      own: true,
       icon: PullRequestGlyph.pullRequest,
       shortcut: "P",
       available: props.pullRequestAvailable,
       disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.pullRequest),
       onPreload: preloadPullRequestDetailPanel,
       onClick: props.onAddPullRequest,
-    },
-    {
-      label: msg("Linked items"),
-      kind: "pull-requests",
-      icon: PullRequestGlyph.link,
-      shortcut: "L",
-      available: props.pullRequestsAvailable,
-      disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.pullRequests),
-      onPreload: preloadThreadPullRequestsPanel,
-      onClick: props.onAddPullRequests,
     },
     {
       label: msg("Device"),
@@ -548,6 +537,12 @@ function RightPanelEmptyState(props: {
       : []),
   ] as const;
 
+  // Linked items opens from the icon bar, so only its letter is offered here.
+  const shortcutActions = [
+    ...actions,
+    { shortcut: "L", available: props.pullRequestsAvailable, onClick: props.onAddPullRequests },
+  ];
+
   type SurfaceAction = (typeof actions)[number];
 
   const visibleActions = actions.filter(
@@ -561,7 +556,7 @@ function RightPanelEmptyState(props: {
   const view = useOwnerWindow();
   const handleShortcut = useEffectEvent((event: KeyboardEvent) => {
     if (!props.open) return;
-    const action = surfaceShortcutActionForKey(actions, event);
+    const action = surfaceShortcutActionForKey(shortcutActions, event);
     if (!action) return;
     if (view.document.querySelector(LAUNCHER_SHORTCUT_BLOCKING_LAYERS)) return;
     const target = event.composedPath()[0] ?? event.target;
@@ -623,7 +618,9 @@ function RightPanelEmptyState(props: {
       aria-label={gt`Open a surface`}
       data-surface-launcher-keys={
         props.open
-          ? actions.flatMap((action) => (action.available ? [action.shortcut] : [])).join("")
+          ? shortcutActions
+              .flatMap((action) => (action.available ? [action.shortcut] : []))
+              .join("")
           : undefined
       }
       className={cn(
@@ -752,8 +749,6 @@ function surfaceTitle(
       );
     case "pull-request":
       return `#${surface.number}`;
-    case "pull-requests":
-      return resolve(msg("Linked items"));
     case "subagents":
       return resolve(msg("Subagents"));
     case "issue":
@@ -862,8 +857,6 @@ function SurfaceIcon({
           seed={pullRequestStatusSeed}
         />
       );
-    case "pull-requests":
-      return <PullRequestGlyph.link className="size-3 shrink-0" />;
     case "subagents":
       return (
         <>
@@ -1493,22 +1486,13 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     {
       label: msg("Pull request"),
       kind: "pull-request",
+      own: true,
       icon: PullRequestGlyph.pullRequest,
       shortcut: "P",
       available: props.pullRequestAvailable,
       disabledReason: messages(SURFACE_DISABLED_REASONS.pullRequest),
       onPreload: preloadPullRequestDetailPanel,
       onClick: props.onAddPullRequest,
-    },
-    {
-      label: msg("Linked items"),
-      kind: "pull-requests",
-      icon: PullRequestGlyph.link,
-      shortcut: "L",
-      available: props.pullRequestsAvailable,
-      disabledReason: messages(SURFACE_DISABLED_REASONS.pullRequests),
-      onPreload: preloadThreadPullRequestsPanel,
-      onClick: props.onAddPullRequests,
     },
     {
       label: msg("Device"),
@@ -1609,7 +1593,13 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
   }, [props.open, canAddSurface, view]);
 
   const handleAddSurfaceMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    const action = surfaceShortcutActionForKey(addSurfaceActions, event.nativeEvent);
+    const action = surfaceShortcutActionForKey(
+      [
+        ...addSurfaceActions,
+        { shortcut: "L", available: props.pullRequestsAvailable, onClick: props.onAddPullRequests },
+      ],
+      event.nativeEvent,
+    );
     if (!action) return;
     event.preventDefault();
     event.stopPropagation();
@@ -2036,11 +2026,15 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
       ) : null}
     </div>
   );
-  // A fixed icon has tabs only while it holds more than its own view.
+  // A fixed icon has tabs only while it holds more than its own view. Linked items' own view is its
+  // list, which is not among the surfaces.
   const showsTabStrip =
-    showsAddMenu || surfaces.length > 1 || surfaces.some((surface) => surface.kind === "file");
+    showsAddMenu ||
+    surfaces.length > (activeIcon === "linked-items" ? 0 : 1) ||
+    surfaces.some((surface) => surface.kind === "file");
+  const showsLinkedItems = activeIcon === "linked-items" && props.pullRequestsAvailable;
   const showsEmptyState =
-    props.activeSurfaceId === null ||
+    (props.activeSurfaceId === null && !showsLinkedItems) ||
     (activeIcon !== undefined && focusedSurface?.kind === "files" && !props.filesAvailable);
 
   return (

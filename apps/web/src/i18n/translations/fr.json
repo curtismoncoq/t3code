@@ -7743,7 +7743,6 @@
   "102c7f0fb471514a": "Les fichiers ne sont disponibles que lorsqu’un projet est ouvert.",
   "f50dec606ae09c8d": "Le diff n’est disponible que pour les fils de serveur dans des dépôts Git.",
   "8bd90cda18ebade3": "La branche de ce fil n’a pas encore de pull request.",
-  "a6eca6c52b605d23": "Ce fil n’a aucun élément associé.",
   "7c0ef22b4d86d3b2": "Les appareils ne sont disponibles que depuis un fil.",
   "55c60f20f43cc38d": "Disponible uniquement dans l’app desktop.",
   "867cd06c54968cc5": "Disponible lorsqu’un projet est ouvert.",
@@ -23599,5 +23598,8 @@
   "fa7de5b27d4622aa": "Ouvrir dans un nouvel onglet",
   "60f6cc39d8c1f77b": "Où s’ouvrent les liens du chat et du terminal. Dans l’app, les liens s’ouvrent à côté du chat. Maintenez ⌘ ou Ctrl en cliquant pour ouvrir un onglet dans le même volet, ou Shift pour utiliser votre navigateur par défaut.",
   "a84d30068d68c49c": "Autres",
-  "ebd5e7a2c7a41e9f": "Vues du panneau"
+  "ebd5e7a2c7a41e9f": "Vues du panneau",
+  "8e4718c779c60cce": "Clos",
+  "512c0fd8ae5f4b68": "Archivé",
+  "7de6cc7b1fe0d9e6": "Fils"
 }

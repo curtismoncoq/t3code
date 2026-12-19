@@ -259,7 +259,8 @@ export function shouldRetargetThreadPullRequestPanel(
   current: ThreadLinkedPullRequest | null,
   surface: RightPanelSurface | null,
 ): boolean {
-  if (previous === null || current === null || surface?.kind !== "pull-request") return false;
+  if (previous === null || current === null) return false;
+  if (surface?.kind !== "pull-request" || !surface.own) return false;
   const previousRepository = previous.repository.toLowerCase();
   return (
     (previous.projectId !== current.projectId ||

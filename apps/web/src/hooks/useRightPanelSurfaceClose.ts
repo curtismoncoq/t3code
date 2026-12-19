@@ -50,7 +50,7 @@ export function useRightPanelSurfaceClose(input: {
   const previewState = useThreadPreviewState(threadRef);
   const terminalActions = useThreadTerminalActions(threadRef);
   const storeCloseTerminal = useTerminalUiStateStore((state) => state.closeTerminal);
-  const { surfaces, activeSurfaceId } = useRightPanelStore((state) =>
+  const { surfaces, activeIcon } = useRightPanelStore((state) =>
     selectThreadRightPanelState(state.byThreadKey, threadRef),
   );
 
@@ -194,10 +194,9 @@ export function useRightPanelSurfaceClose(input: {
     if (surfaceIndex < 0) return;
     closeSurfaces(peers.slice(surfaceIndex + 1));
   });
-  const closeAllSurfaces = useStableCallback(() => {
-    const active = surfaces.find((entry) => entry.id === activeSurfaceId);
-    if (active) closeSurfaces(iconPeers(active));
-  });
+  const closeAllSurfaces = useStableCallback(() =>
+    closeSurfaces(surfaces.filter((entry) => rightPanelIconOf(entry) === activeIcon)),
+  );
   const closeSelectedSurfaces = useStableCallback(closeSurfaces);
 
   return {

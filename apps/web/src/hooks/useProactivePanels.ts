@@ -4,7 +4,9 @@ import { useEffect, useRef } from "react";
 import { useDiffPanelStore } from "../diffPanelStore";
 import {
   selectActiveRightPanelSurface,
+  selectThreadRightPanelState,
   pullRequestSurface,
+  showsLinkedItemsList,
   useRightPanelStore,
   withPullRequestUrlHost,
 } from "../rightPanelStore";
@@ -113,7 +115,7 @@ export function useProactivePanels(input: {
     if (followSelectedPullRequest && linkedThreadPullRequest !== null) {
       panels.openProactive(
         threadRef,
-        pullRequestSurface(withPullRequestUrlHost(linkedThreadPullRequest)),
+        pullRequestSurface({ ...withPullRequestUrlHost(linkedThreadPullRequest), own: true }),
         userActionRevision,
         true,
       );
@@ -158,7 +160,9 @@ export function useProactivePanels(input: {
         previousSubagentsKey,
         nextSubagentsKey: proactiveSubagentsKey,
         activeSubagentsKey: proactiveActiveSubagentsKey,
-        panelIsOpen: openSurface !== null,
+        panelIsOpen:
+          openSurface !== null ||
+          showsLinkedItemsList(selectThreadRightPanelState(panels.byThreadKey, threadRef)),
         observedUserActionRevision: userActionRevision,
         currentUserActionRevision: panels.getUserActionRevision(threadRef),
       });
@@ -168,7 +172,13 @@ export function useProactivePanels(input: {
         subagentsOfferRevision,
       );
     }
-    if (!openedProactive && eligibleLink && !shouldDeferLink && pullRequestsCapabilityKnown) {
+    if (
+      !openedProactive &&
+      eligibleLink &&
+      proactivePullRequestsKey !== null &&
+      !shouldDeferLink &&
+      pullRequestsCapabilityKnown
+    ) {
       if (
         !followSelectedPullRequest &&
         pullRequestsSurfaceAvailable &&
@@ -176,11 +186,7 @@ export function useProactivePanels(input: {
       ) {
         openedProactive = panels.openProactive(
           threadRef,
-          {
-            id: "pull-requests",
-            kind: "pull-requests",
-            ...(proactivePullRequestsKey === null ? {} : { key: proactivePullRequestsKey }),
-          },
+          { kind: "linked-items", key: proactivePullRequestsKey },
           userActionRevision,
         );
       } else if (
@@ -190,7 +196,7 @@ export function useProactivePanels(input: {
       ) {
         openedProactive = panels.openProactive(
           threadRef,
-          pullRequestSurface(withPullRequestUrlHost(linkedThreadPullRequest)),
+          pullRequestSurface({ ...withPullRequestUrlHost(linkedThreadPullRequest), own: true }),
           userActionRevision,
         );
       }
