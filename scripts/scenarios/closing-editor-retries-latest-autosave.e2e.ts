@@ -76,7 +76,7 @@ test(
     await screen
       .getByRole("button", "Fork from this response", { exact: true })
       .waitFor({ state: "attached" });
-    await browser.keyboard.press("Control+p");
+    await browser.keyboard.press("ControlOrMeta+p");
     await screen.getByPlaceholder("Search files…").fill("notes.txt");
     await screen.getByRole("option", "notes.txt", { exact: false }).tap();
     const editor = browser.locator('[data-content][contenteditable="true"]');
@@ -103,7 +103,7 @@ test(
     const savedNotes = () =>
       runPromise(FileSystem.FileSystem.use((fs) => fs.readFileString(`${project}/notes.txt`)));
     try {
-      const diffTab = screen.getByText("Diff", { exact: true });
+      const diffTab = screen.getByRole("button", "Diff", { exact: true });
       if (!(await diffTab.isVisible())) {
         await screen.getByRole("button", "Toggle right panel", { exact: true }).tap();
       }

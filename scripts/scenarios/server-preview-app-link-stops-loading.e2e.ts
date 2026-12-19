@@ -30,6 +30,7 @@ test(
       await t3.open(thread);
 
       await screen.getByRole("button", "Toggle right panel").tap();
+      await screen.getByRole("button", "Others", { exact: true }).tap();
       await screen.getByRole("button", "Browser B").tap();
       const addressBar = screen.getByRole("textbox", "Search or enter URL");
       await addressBar.fill(url);

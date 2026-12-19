@@ -33,6 +33,7 @@ test(
       await t3.open(thread);
 
       await screen.getByRole("button", "Toggle right panel").tap();
+      await screen.getByRole("button", "Others", { exact: true }).tap();
       await screen.getByRole("button", "Browser B").tap();
       await screen
         .getByRole("textbox", "Search or enter URL")

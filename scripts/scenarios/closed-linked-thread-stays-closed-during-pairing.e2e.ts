@@ -67,7 +67,7 @@ test(
           localStorage.setItem(
             "t3code:right-panel-state:v2",
             JSON.stringify({
-              version: 16,
+              version: 19,
               state: {
                 byThreadKey: {
                   [`${via}:${parentId}`]: {

@@ -7,17 +7,19 @@ test(
   "Dragging a side-panel tab cannot reorder the tabs in another thread",
   WEB,
   async ({ t3, app, browser, screen }) => {
-    const project = await t3.project("demo");
+    const project = await t3.project("demo", { "first.txt": "1", "second.txt": "2" });
     const first = await t3.thread({ project, title: "First panel thread", messages: ["Start"] });
     const second = await t3.thread({ project, title: "Second panel thread", messages: ["Start"] });
     await browser.setViewport({ width: 1440, height: 900 });
     await t3.open(first);
     const openTabs = async () => {
       await screen.getByRole("button", "Toggle right panel", { exact: true }).tap();
-      await screen.getByRole("button", "Files F", { exact: true }).tap();
-      await screen.getByRole("button", "Add panel surface").tap();
-      await screen.getByRole("menuitem", /^Diff/).tap();
-      await screen.getByRole("button", "Close Diff", { exact: true }).waitFor();
+      for (const name of ["first.txt", "second.txt"]) {
+        await browser.keyboard.press("ControlOrMeta+p");
+        await screen.getByPlaceholder("Search files…").fill(name);
+        await screen.getByRole("option", name, { exact: false }).tap();
+        await screen.getByRole("button", `Close ${name}`, { exact: true }).waitFor();
+      }
     };
     await openTabs();
     await browser.locator(`[data-sidebar-row$=":${second.threadId}"]`).click();
@@ -33,28 +35,29 @@ test(
           },
         ),
       );
-    const [files, diff] = await tabs();
-    if (files?.label !== "Files" || diff?.label !== "Diff")
+    const [left, right] = await tabs();
+    if (left?.label !== "first.txt" || right?.label !== "second.txt")
       throw new Error("The tabs did not open");
 
-    await browser.mouse.move(files.x, files.y);
+    await browser.mouse.move(left.x, left.y);
     await browser.mouse.down();
-    await browser.mouse.move(files.x + 12, files.y);
-    await browser.mouse.move(diff.x + 8, diff.y);
-    await expect.poll(async () => (await tabs())[1]?.x ?? diff.x).toBeLessThan(diff.x - 5);
+    await browser.mouse.move(left.x + 12, left.y);
+    await browser.mouse.move(right.x + 8, right.y);
+    await expect.poll(async () => (await tabs())[1]?.x ?? right.x).toBeLessThan(right.x - 5);
     await browser.keyboard.press("ControlOrMeta+[");
     await browser.waitForURL(new RegExp(first.threadId.split(":")[1]!));
-    await screen.getByRole("button", "Close Files", { exact: true }).waitFor();
+    await screen.getByRole("button", "Close first.txt", { exact: true }).waitFor();
     const beforeDrop = (await tabs()).map((tab) => tab.label).join(", ");
-    if (beforeDrop !== "Files, Diff") throw new Error("The first thread's tabs did not load");
+    if (beforeDrop !== "first.txt, second.txt")
+      throw new Error("The first thread's tabs did not load");
     await browser.mouse.up();
 
     await app.screenshot("first-thread-after-tab-drag");
-    expect((await tabs()).map((tab) => tab.label)).toEqual(["Files", "Diff"]);
+    expect((await tabs()).map((tab) => tab.label)).toEqual(["first.txt", "second.txt"]);
 
-    const [firstFiles, firstDiff] = await tabs();
-    if (!firstFiles || !firstDiff) throw new Error("The first thread's tabs did not load");
-    await screen.swipe({ from: firstFiles, to: firstDiff, duration: 700 });
-    await expect.poll(async () => (await tabs())[0]?.label).toBe("Diff");
+    const [firstLeft, firstRight] = await tabs();
+    if (!firstLeft || !firstRight) throw new Error("The first thread's tabs did not load");
+    await screen.swipe({ from: firstLeft, to: firstRight, duration: 700 });
+    await expect.poll(async () => (await tabs())[0]?.label).toBe("second.txt");
   },
 );

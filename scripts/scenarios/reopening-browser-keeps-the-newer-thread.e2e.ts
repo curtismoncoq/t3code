@@ -75,6 +75,7 @@ test(
 
     await t3.open(owner);
     await screen.getByRole("button", "Toggle right panel").tap();
+    await screen.getByRole("button", "Others", { exact: true }).tap();
     await screen.getByRole("button", "Browser B").tap();
     await screen.getByRole("button", "Close Browser", { exact: true }).tap();
     await browser.evaluate(async () => {
@@ -83,7 +84,7 @@ test(
       return null;
     });
 
-    await browser.keyboard.press("Control+Shift+t");
+    await browser.keyboard.press("ControlOrMeta+Shift+t");
     await browser.evaluate(async () => {
       await window.reopenGate.requested;
       return null;
