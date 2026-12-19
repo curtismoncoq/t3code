@@ -23191,5 +23191,9 @@
   "f51ebeb3d20e847d": ["New side chat (", ["shortcut"], ")"],
   "8e4718c779c60cce": "Settled",
   "512c0fd8ae5f4b68": "Archived",
-  "7de6cc7b1fe0d9e6": "Threads"
+  "7de6cc7b1fe0d9e6": "Threads",
+  "38f11b9746771075": "Workflows are off. Turn them on in Settings → Labs.",
+  "f959b1a40607ecd4": "Loading workflow runs…",
+  "cb9501439d2adeae": "Could not load this thread's workflow runs.",
+  "5406d36a72bf2ab7": "This thread has no workflow runs yet."
 }

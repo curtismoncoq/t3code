@@ -23603,5 +23603,9 @@
   "f51ebeb3d20e847d": ["Nouvelle discussion annexe (", ["shortcut"], ")"],
   "8e4718c779c60cce": "Clos",
   "512c0fd8ae5f4b68": "Archivé",
-  "7de6cc7b1fe0d9e6": "Fils"
+  "7de6cc7b1fe0d9e6": "Fils",
+  "38f11b9746771075": "Les workflows sont désactivés. Activez-les dans Paramètres → Labs.",
+  "f959b1a40607ecd4": "Chargement des exécutions de workflow…",
+  "cb9501439d2adeae": "Impossible de charger les exécutions de workflow de ce fil.",
+  "5406d36a72bf2ab7": "Ce fil n’a pas encore d’exécutions de workflow."
 }

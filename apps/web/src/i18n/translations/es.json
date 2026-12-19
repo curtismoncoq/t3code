@@ -23495,5 +23495,9 @@
   "f51ebeb3d20e847d": ["Nuevo chat lateral (", ["shortcut"], ")"],
   "8e4718c779c60cce": "Resuelto",
   "512c0fd8ae5f4b68": "Archivado",
-  "7de6cc7b1fe0d9e6": "Hilos"
+  "7de6cc7b1fe0d9e6": "Hilos",
+  "38f11b9746771075": "Los flujos de trabajo están desactivados. Actívalos en Ajustes → Labs.",
+  "f959b1a40607ecd4": "Cargando ejecuciones de flujos de trabajo…",
+  "cb9501439d2adeae": "No se pudieron cargar las ejecuciones de flujos de trabajo de este hilo.",
+  "5406d36a72bf2ab7": "Este hilo aún no tiene ejecuciones de flujos de trabajo."
 }

@@ -25178,5 +25178,9 @@
   "f51ebeb3d20e847d": ["Nowy czat boczny (", ["shortcut"], ")"],
   "8e4718c779c60cce": "Dokończony",
   "512c0fd8ae5f4b68": "Zarchiwizowany",
-  "7de6cc7b1fe0d9e6": "Wątki"
+  "7de6cc7b1fe0d9e6": "Wątki",
+  "38f11b9746771075": "Workflowy są wyłączone. Włącz je w Ustawienia → Laboratorium.",
+  "f959b1a40607ecd4": "Wczytywanie uruchomień workflowów…",
+  "cb9501439d2adeae": "Nie udało się wczytać uruchomień workflowów tego wątku.",
+  "5406d36a72bf2ab7": "Ten wątek nie ma jeszcze żadnych uruchomień workflowów."
 }

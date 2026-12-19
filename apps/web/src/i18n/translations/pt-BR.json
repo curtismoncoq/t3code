@@ -23504,5 +23504,9 @@
   "f51ebeb3d20e847d": ["Novo chat paralelo (", ["shortcut"], ")"],
   "8e4718c779c60cce": "Concluída",
   "512c0fd8ae5f4b68": "Arquivada",
-  "7de6cc7b1fe0d9e6": "Threads"
+  "7de6cc7b1fe0d9e6": "Threads",
+  "38f11b9746771075": "Os workflows estão desativados. Ative-os em Configurações → Labs.",
+  "f959b1a40607ecd4": "Carregando execuções de workflow…",
+  "cb9501439d2adeae": "Não foi possível carregar as execuções de workflow desta conversa.",
+  "5406d36a72bf2ab7": "Esta conversa ainda não tem execuções de workflow."
 }

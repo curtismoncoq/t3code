@@ -23566,5 +23566,9 @@
   "f51ebeb3d20e847d": ["Neuer Nebenchat (", ["shortcut"], ")"],
   "8e4718c779c60cce": "Erledigt",
   "512c0fd8ae5f4b68": "Archiviert",
-  "7de6cc7b1fe0d9e6": "Threads"
+  "7de6cc7b1fe0d9e6": "Threads",
+  "38f11b9746771075": "Workflows sind aus. Aktiviere sie in den Einstellungen → Labs.",
+  "f959b1a40607ecd4": "Workflow-Ausführungen werden geladen…",
+  "cb9501439d2adeae": "Die Workflow-Ausführungen dieses Threads konnten nicht geladen werden.",
+  "5406d36a72bf2ab7": "Dieser Thread hat noch keine Workflow-Ausführungen."
 }

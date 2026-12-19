@@ -23332,5 +23332,9 @@
   "f51ebeb3d20e847d": ["Ny sidochatt (", ["shortcut"], ")"],
   "8e4718c779c60cce": "Klar",
   "512c0fd8ae5f4b68": "Arkiverad",
-  "7de6cc7b1fe0d9e6": "Trådar"
+  "7de6cc7b1fe0d9e6": "Trådar",
+  "38f11b9746771075": "Arbetsflöden är avstängda. Slå på dem i Inställningar → Labs.",
+  "f959b1a40607ecd4": "Läser in arbetsflödeskörningar…",
+  "cb9501439d2adeae": "Det gick inte att läsa in den här trådens arbetsflödeskörningar.",
+  "5406d36a72bf2ab7": "Den här tråden har inga arbetsflödeskörningar ännu."
 }

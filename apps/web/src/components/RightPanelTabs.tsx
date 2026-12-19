@@ -32,6 +32,7 @@ import type {
 } from "@t3tools/contracts";
 import { getTerminalLabel } from "@t3tools/shared/terminalLabelsCopy";
 import { formatSubagentDisplayTitle } from "@t3tools/client-runtime/state/subagent-display";
+import { workflowRunState } from "@t3tools/client-runtime/workflows";
 import {
   closestCenter,
   DndContext,
@@ -106,6 +107,7 @@ import { Kbd } from "~/components/ui/kbd";
 import {
   Menu,
   MenuItem,
+  MenuItemDetail,
   MenuPopup,
   MenuShortcut,
   MenuSub,
@@ -145,6 +147,12 @@ import { PierreEntryIcon } from "./chat/PierreEntryIcon";
 import { resolvePullRequestState } from "./pullRequest/pullRequestPresentation";
 import { resolvePullRequestReferenceHost } from "./pullRequest/pullRequestDetail.logic";
 import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
+import {
+  type ThreadWorkflowRun,
+  type ThreadWorkflowRuns,
+  type ThreadWorkflowRunsSource,
+  useThreadWorkflowRuns,
+} from "~/components/workflows/threadWorkflowRuns";
 import { observeResize } from "~/lib/observeResize";
 import { isElementOfAnyWindow, useOwnerWindow } from "~/lib/ownerWindow";
 import { surfaceShortcutKey } from "~/lib/surfaceShortcutKey";
@@ -221,6 +229,9 @@ export interface RightPanelTabsProps {
   sideChatAvailable?: boolean;
   /** Overrides the default reason while side chats are available but cannot start. */
   sideChatDisabledReason?: string | null;
+  /** Absent where workflow runs are not offered. Read only while the menu or launcher shows. */
+  workflowRuns?: ThreadWorkflowRunsSource | undefined;
+  onOpenWorkflowRun?: ((run: ThreadWorkflowRun) => void) | undefined;
   pullRequestStatusSeeds?: Readonly<Record<string, PullRequestTabStatusSeed>>;
   children: ReactNode;
 }
@@ -249,6 +260,13 @@ const SURFACE_DISABLED_REASONS = {
   subagents: msg("This thread has no subagents yet."),
   sideChat: msg("Side chats start after the first message."),
 } as const;
+
+const WORKFLOW_RUNS_REASONS = {
+  off: msg("Workflows are off. Turn them on in Settings → Labs."),
+  loading: msg("Loading workflow runs…"),
+  failed: msg("Could not load this thread's workflow runs."),
+  ready: msg("This thread has no workflow runs yet."),
+} as const satisfies Record<ThreadWorkflowRuns["status"], unknown>;
 
 // Closed keepMounted popups must stop blocking shortcuts once their exit transition ends.
 const LAUNCHER_SHORTCUT_BLOCKING_LAYERS = [
@@ -400,6 +418,32 @@ function SurfaceMenuItem(props: {
   return <DisabledReasonTooltip reason={props.disabledReason} trigger={item} />;
 }
 
+const focusOnMount = (element: HTMLElement | null) => element?.focus({ preventScroll: true });
+
+function WorkflowRunMenuItems(props: {
+  runs: ReadonlyArray<ThreadWorkflowRun>;
+  onOpen: ((run: ThreadWorkflowRun) => void) | undefined;
+  /** For a submenu its letter opened, which unlike a menu does not take focus by itself. */
+  focusesFirst?: boolean;
+}) {
+  const messages = useMessages();
+  return props.runs.map((entry, index) => {
+    const { run } = entry.node;
+    return (
+      <MenuItem
+        key={`${entry.environmentId}:${run.runId}`}
+        ref={props.focusesFirst && index === 0 ? focusOnMount : undefined}
+        onClick={() => props.onOpen?.(entry)}
+      >
+        <span className="min-w-0 truncate" dir={textDirection(run.title)}>
+          {run.title}
+        </span>
+        <MenuItemDetail>{workflowRunState(entry.node, messages).word}</MenuItemDetail>
+      </MenuItem>
+    );
+  });
+}
+
 function RightPanelIconEmpty(props: { icon: RightPanelIcon; hint: string | null }) {
   const messages = useMessages();
   const entry = RIGHT_PANEL_ICONS.find(({ icon }) => icon === props.icon)!;
@@ -443,10 +487,16 @@ function RightPanelEmptyState(props: {
   subagentsAvailable: boolean;
   sideChatAvailable: boolean;
   sideChatDisabledReason: string | null;
+  workflowRuns?: ThreadWorkflowRunsSource | undefined;
+  onOpenWorkflowRun?: ((run: ThreadWorkflowRun) => void) | undefined;
 }) {
   const gt = useGT();
   const messages = useMessages();
   const [highlight, setHighlight] = useState(-1);
+  const [workflowRunsOpen, setWorkflowRunsOpen] = useState(false);
+  const workflowRuns = useThreadWorkflowRuns(
+    props.open && (props.icon ?? "others") === "others" ? (props.workflowRuns ?? null) : null,
+  );
 
   const actions = [
     {
@@ -517,6 +567,19 @@ function RightPanelEmptyState(props: {
             available: props.subagentsAvailable,
             disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.subagents),
             onClick: props.onAddSubagents,
+          },
+        ]
+      : []),
+    ...(props.workflowRuns
+      ? [
+          {
+            label: msg("Workflow runs"),
+            kind: "workflow-run" as const,
+            icon: WorkflowIcon,
+            shortcut: "W",
+            available: workflowRuns.runs.length > 0,
+            disabledReason: messages(WORKFLOW_RUNS_REASONS[workflowRuns.status]),
+            onClick: () => setWorkflowRunsOpen(true),
           },
         ]
       : []),
@@ -646,7 +709,38 @@ function RightPanelEmptyState(props: {
           </h3>
           <div className="flex flex-col gap-0.5">
             {visibleActions.map((action) =>
-              action.available ? (
+              action.kind === "workflow-run" && action.available ? (
+                <Menu key={action.label} open={workflowRunsOpen} onOpenChange={setWorkflowRunsOpen}>
+                  <MenuTrigger
+                    render={
+                      <button
+                        type="button"
+                        className={cn(
+                          "flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-(--control-radius) px-2.5 text-left text-sm transition-colors hover:bg-accent/60 data-popup-open:bg-accent/60",
+                          isHighlighted(action) &&
+                            "bg-accent/60 forced-colors:outline-2 forced-colors:outline-solid forced-colors:-outline-offset-2",
+                        )}
+                        onMouseEnter={() => setHighlight(availableActions.indexOf(action))}
+                        onMouseLeave={() =>
+                          setHighlight((current) =>
+                            current === availableActions.indexOf(action) ? -1 : current,
+                          )
+                        }
+                      />
+                    }
+                  >
+                    {actionIcon(action, "size-4")}
+                    <span className="min-w-0 flex-1 truncate">{messages(action.label)}</span>
+                    <Kbd>{action.shortcut}</Kbd>
+                  </MenuTrigger>
+                  <MenuPopup align="end" side="bottom" sideOffset={6} className="max-w-80">
+                    <WorkflowRunMenuItems
+                      runs={workflowRuns.runs}
+                      onOpen={props.onOpenWorkflowRun}
+                    />
+                  </MenuPopup>
+                </Menu>
+              ) : action.available ? (
                 <div
                   key={action.label}
                   className="group relative"
@@ -1393,6 +1487,12 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     endId: string;
   } | null>(null);
   const [addSurfaceMenuOpen, setAddSurfaceMenuOpen] = useState(false);
+  const [workflowRunsMenu, setWorkflowRunsMenu] = useState({ open: false, takesFocus: false });
+  const workflowRuns = useThreadWorkflowRuns(
+    addSurfaceMenuOpen && (activeIcon ?? "others") === "others"
+      ? (props.workflowRuns ?? null)
+      : null,
+  );
   const [tabScrollState, setTabScrollState] = useState({
     hasOverflow: false,
     canScrollLeft: false,
@@ -1522,6 +1622,19 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
           },
         ]
       : []),
+    ...(props.workflowRuns
+      ? [
+          {
+            label: msg("Workflow runs"),
+            kind: "workflow-run" as const,
+            icon: WorkflowIcon,
+            shortcut: "W",
+            available: workflowRuns.runs.length > 0,
+            disabledReason: messages(WORKFLOW_RUNS_REASONS[workflowRuns.status]),
+            onClick: () => setWorkflowRunsMenu({ open: true, takesFocus: true }),
+          },
+        ]
+      : []),
     ...(props.onAddSideChat
       ? [
           {
@@ -1617,7 +1730,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     if (!action) return;
     event.preventDefault();
     event.stopPropagation();
-    setAddSurfaceMenuOpen(false);
+    if (!("kind" in action && action.kind === "workflow-run")) setAddSurfaceMenuOpen(false);
     action.onClick();
   };
 
@@ -1994,6 +2107,31 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
                       </MenuSub>
                     );
                   }
+                  if (action.kind === "workflow-run" && action.available) {
+                    return (
+                      <MenuSub
+                        key={action.label}
+                        open={workflowRunsMenu.open}
+                        onOpenChange={(open) => setWorkflowRunsMenu({ open, takesFocus: false })}
+                      >
+                        <MenuSubTrigger
+                          className="[&>svg:last-child]:ms-0"
+                          aria-keyshortcuts={action.shortcut}
+                        >
+                          <Icon />
+                          {messages(action.label)}
+                          <MenuShortcut>{action.shortcut}</MenuShortcut>
+                        </MenuSubTrigger>
+                        <MenuSubPopup className="max-w-80">
+                          <WorkflowRunMenuItems
+                            runs={workflowRuns.runs}
+                            onOpen={props.onOpenWorkflowRun}
+                            focusesFirst={workflowRunsMenu.takesFocus}
+                          />
+                        </MenuSubPopup>
+                      </MenuSub>
+                    );
+                  }
                   return (
                     <SurfaceMenuItem
                       key={action.label}
@@ -2171,6 +2309,8 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
             subagentsAvailable={props.subagentsAvailable === true}
             sideChatAvailable={props.sideChatAvailable === true}
             sideChatDisabledReason={props.sideChatDisabledReason ?? null}
+            workflowRuns={props.workflowRuns}
+            onOpenWorkflowRun={props.onOpenWorkflowRun}
           />
         ) : (
           props.children

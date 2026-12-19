@@ -143,7 +143,10 @@ export function rightPanelIconOf(
   }
 }
 
-/** What a thread's tab shows it as; `linked` shares an issue or pull request with the panel's. */
+/**
+ * What a thread's tab shows it as; `linked` shares an issue or pull request with the panel's, or was
+ * opened from a workflow run.
+ */
 export type ThreadTabRole = "side-chat" | "subagent" | "linked";
 
 export type ThreadSurface = {
@@ -286,10 +289,6 @@ interface RightPanelStoreState {
     },
   ) => void;
   openIssue: (ref: ScopedThreadRef, target: IssueSurfaceTarget) => void;
-  /**
-   * Makes `target` the panel's one tab, in place of the run it held. The panel opens only the
-   * first time; after that it stays as the user left it.
-   */
   openWorkflowRun: (
     ref: ScopedThreadRef,
     target: { environmentId: string; runId: string; title: string },
@@ -1115,26 +1114,17 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
         ),
       openWorkflowRun: (ref, target) =>
         set((state) =>
-          automaticUpdate(state, scopedThreadKey(ref), (current) => {
+          userAction(state, scopedThreadKey(ref), (current) => {
             const surface = {
               id: `workflow-run:${target.environmentId}:${target.runId}`,
               kind: "workflow-run",
               ...target,
             } as const;
-            const [shown] = current.surfaces;
-            if (
-              current.surfaces.length === 1 &&
-              shown?.kind === "workflow-run" &&
-              shown.id === surface.id &&
-              shown.title === surface.title
-            ) {
-              return current;
-            }
+            const next = upsertSurface(current, surface);
             return {
-              ...current,
-              isOpen: current.isOpen || current.surfaces.length === 0,
-              activeSurfaceId: surface.id,
-              surfaces: [surface],
+              ...next,
+              // A run can take a new title after its tab opened.
+              surfaces: next.surfaces.map((entry) => (entry.id === surface.id ? surface : entry)),
             };
           }),
         ),
