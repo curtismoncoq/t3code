@@ -359,7 +359,7 @@ describe("rightPanelStore", () => {
     store.openThread(refA, refA.threadId);
     const panel = selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA);
     expect(panel.surfaces.map((surface) => surface.id)).toEqual(["thread:child", "diff"]);
-    expect(panel.activeSurfaceId).toBe("thread:child");
+    expect(panel).toMatchObject({ activeIcon: "side-chat", activeSurfaceId: "thread:child" });
   });
 
   // regression: a Source PR in a GitHub checkout opened as a GitHub PR "not found"
