@@ -35,6 +35,14 @@ const BROWSER_SURFACE: RightPanelSurface = {
   resourceId: "tab-1",
 };
 const DIFF_SURFACE: RightPanelSurface = { id: "diff", kind: "diff" };
+const ISSUE_SURFACE: RightPanelSurface = {
+  id: "issue:1",
+  kind: "issue",
+  projectId: "project-1",
+  tracker: "github",
+  scope: "pingdotgg/t3code",
+  key: "1",
+};
 
 function panel(
   activeSurface: RightPanelSurface,
@@ -256,6 +264,35 @@ describe("icon bar", () => {
     expect(await pressModT()).toBe(true);
     expect(onAddSideChat).toHaveBeenCalledTimes(2);
     expect(page.getByRole("menu").query()).toBeNull();
+  });
+
+  it("shows Linked items' list with its tabs in the strip, and L opens it from a launcher", async () => {
+    const onAddPullRequests = vi.fn();
+    const base = panel(DIFF_SURFACE, [ISSUE_SURFACE]).props as RightPanelTabsProps;
+    const list = (
+      <RightPanelTabs {...base} open activeIcon="linked-items" activeSurfaceId={null}>
+        <p>The list</p>
+      </RightPanelTabs>
+    );
+    await using screen = await render(list);
+    const tabs = () => screen.container.querySelectorAll("[data-active-tab]");
+
+    await expect.element(screen.getByText("The list")).toBeVisible();
+    expect([...tabs()].map((tab) => tab.getAttribute("data-active-tab"))).toEqual(["false"]);
+
+    await screen.rerender(
+      <RightPanelTabs
+        {...base}
+        open
+        activeIcon="others"
+        activeSurfaceId={null}
+        onAddPullRequests={onAddPullRequests}
+      />,
+    );
+    await expect.element(screen.getByText("Open a surface")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Linked items L" }).query()).toBeNull();
+    await userEvent.keyboard("l");
+    expect(onAddPullRequests).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -57,6 +57,7 @@ import { ThreadDetailsIssueRows } from "../chat/ThreadDetailsIssueRows";
 import { Button } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { MiddleTruncate } from "../ui/middle-truncate";
+import { LinkedThreadsSection } from "./LinkedThreadsSection";
 import { openLinkPullRequestDialog } from "./LinkPullRequestDialog";
 import {
   PULL_REQUEST_ROW_CLASS,
@@ -652,6 +653,14 @@ function EnabledThreadPullRequestsPanel({ threadRef }: { threadRef: ScopedThread
                 {sharedRepositoryLabel}
               </h2>
             ) : null
+          }
+          ListFooterComponent={
+            <LinkedThreadsSection
+              threadRef={threadRef}
+              issues={issues}
+              pullRequests={links}
+              references={references}
+            />
           }
           renderItem={({ item: line }) => (
             <LinkRow

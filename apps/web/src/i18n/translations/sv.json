@@ -7634,7 +7634,6 @@
   "102c7f0fb471514a": "Filer är bara tillgängliga när ett projekt är öppet.",
   "f50dec606ae09c8d": "Diff är bara tillgänglig för servertrådar i Git-repon.",
   "8bd90cda18ebade3": "Den här trådens gren har ingen pull request än.",
-  "a6eca6c52b605d23": "Den här tråden har inga länkade objekt.",
   "7c0ef22b4d86d3b2": "Enheter är bara tillgängliga från en tråd.",
   "55c60f20f43cc38d": "Finns bara i skrivbordsappen.",
   "867cd06c54968cc5": "Tillgängligt när ett projekt är öppet.",
@@ -23330,5 +23329,8 @@
   "a84d30068d68c49c": "Övrigt",
   "ebd5e7a2c7a41e9f": "Panelvyer",
   "9f2a43af80632028": "Ny sidochatt",
-  "f51ebeb3d20e847d": ["Ny sidochatt (", ["shortcut"], ")"]
+  "f51ebeb3d20e847d": ["Ny sidochatt (", ["shortcut"], ")"],
+  "8e4718c779c60cce": "Klar",
+  "512c0fd8ae5f4b68": "Arkiverad",
+  "7de6cc7b1fe0d9e6": "Trådar"
 }

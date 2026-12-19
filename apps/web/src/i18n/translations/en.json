@@ -7557,7 +7557,6 @@
   "102c7f0fb471514a": "Files are only available when a project is open.",
   "f50dec606ae09c8d": "Diff is only available for server threads in Git repositories.",
   "8bd90cda18ebade3": "This thread's branch has no pull request yet.",
-  "a6eca6c52b605d23": "This thread has no linked items.",
   "7c0ef22b4d86d3b2": "Devices are only available from a thread.",
   "55c60f20f43cc38d": "Only available in the desktop app.",
   "867cd06c54968cc5": "Available when a project is open.",
@@ -23189,5 +23188,8 @@
   "a84d30068d68c49c": "Others",
   "ebd5e7a2c7a41e9f": "Panel views",
   "9f2a43af80632028": "New side chat",
-  "f51ebeb3d20e847d": ["New side chat (", ["shortcut"], ")"]
+  "f51ebeb3d20e847d": ["New side chat (", ["shortcut"], ")"],
+  "8e4718c779c60cce": "Settled",
+  "512c0fd8ae5f4b68": "Archived",
+  "7de6cc7b1fe0d9e6": "Threads"
 }

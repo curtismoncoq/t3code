@@ -7696,7 +7696,6 @@
   "102c7f0fb471514a": "Los archivos solo están disponibles cuando hay un proyecto abierto.",
   "f50dec606ae09c8d": "El diff solo está disponible para hilos del servidor en repositorios Git.",
   "8bd90cda18ebade3": "La rama de este hilo aún no tiene ninguna pull request.",
-  "a6eca6c52b605d23": "Este hilo no tiene elementos vinculados.",
   "7c0ef22b4d86d3b2": "Los dispositivos solo están disponibles desde un hilo.",
   "55c60f20f43cc38d": "Solo disponible en la app de escritorio.",
   "867cd06c54968cc5": "Disponible cuando hay un proyecto abierto.",
@@ -23493,5 +23492,8 @@
   "a84d30068d68c49c": "Otros",
   "ebd5e7a2c7a41e9f": "Vistas del panel",
   "9f2a43af80632028": "Nuevo chat lateral",
-  "f51ebeb3d20e847d": ["Nuevo chat lateral (", ["shortcut"], ")"]
+  "f51ebeb3d20e847d": ["Nuevo chat lateral (", ["shortcut"], ")"],
+  "8e4718c779c60cce": "Resuelto",
+  "512c0fd8ae5f4b68": "Archivado",
+  "7de6cc7b1fe0d9e6": "Hilos"
 }

@@ -78,7 +78,6 @@ interface RightPanelActionsInput {
   readonly canMaximizeRightPanel: boolean;
   readonly rightPanelMaximized: boolean;
   readonly supportsPullRequests: boolean;
-  readonly pullRequestsSurfaceAvailable: boolean;
   readonly subagentsSurfaceAvailable: boolean;
   readonly gitCwd: string | null;
   readonly activeProjectCwd: string | null;
@@ -118,7 +117,6 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     canMaximizeRightPanel,
     rightPanelMaximized,
     supportsPullRequests,
-    pullRequestsSurfaceAvailable,
     subagentsSurfaceAvailable,
     gitCwd,
     activeProjectCwd,
@@ -193,16 +191,17 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
   };
   const addFilesSurfaceStable = useStableCallback(addFilesSurface);
   const addPullRequestsSurface = () => {
-    if (!activeThreadRef || !pullRequestsSurfaceAvailable) return;
-    useRightPanelStore.getState().open(activeThreadRef, "pull-requests");
+    if (!activeThreadRef) return;
+    useRightPanelStore.getState().showLinkedItems(activeThreadRef);
   };
   const addPullRequestsSurfaceStable = useStableCallback(addPullRequestsSurface);
   const addPullRequestSurface = () => {
     if (!supportsPullRequests || activeThreadRef === null || pullRequestPanelTarget === null)
       return;
-    useRightPanelStore
-      .getState()
-      .openPullRequest(activeThreadRef, withPullRequestUrlHost(pullRequestPanelTarget));
+    useRightPanelStore.getState().openPullRequest(activeThreadRef, {
+      ...withPullRequestUrlHost(pullRequestPanelTarget),
+      own: true,
+    });
   };
   const addPullRequestSurfaceStable = useStableCallback(addPullRequestSurface);
   const addSubagentsSurface = () => {
@@ -308,9 +307,11 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
       return addFilesSurface();
     if (icon === "pull-request" && supportsPullRequests && pullRequestPanelTarget !== null)
       return addPullRequestSurface();
+    // From an open linked item, Linked items leads back to the list.
+    if (icon === "linked-items" && panel.activeIcon === "linked-items")
+      return addPullRequestsSurface();
     if (surface) return activateRightPanelSurface(surface);
     if (icon === "diff" && diffAvailable) return addDiffSurface();
-    if (icon === "linked-items" && pullRequestsSurfaceAvailable) return addPullRequestsSurface();
     store.showIcon(activeThreadRef, icon);
   };
   const selectPanelIconStable = useStableCallback(selectPanelIcon);

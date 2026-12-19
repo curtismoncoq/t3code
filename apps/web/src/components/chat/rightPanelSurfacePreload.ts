@@ -36,9 +36,6 @@ export function preloadRightPanelSurface(kind: RightPanelSurface["kind"]): void 
     case "issue":
       preloadIssueDetailPanel();
       return;
-    case "pull-requests":
-      preloadThreadPullRequestsPanel();
-      return;
     default:
       return;
   }
