@@ -81,6 +81,7 @@ function canOpenThreadInPanel(
  */
 export function openSideThread(input: {
   readonly threadRef: ScopedThreadRef;
+  readonly subagent: boolean;
   readonly panelRef: ScopedThreadRef | null;
   readonly intent: SideThreadOpenIntent;
   readonly navigate: (threadRef: ScopedThreadRef) => void;
@@ -92,7 +93,7 @@ export function openSideThread(input: {
     panelAvailable: canOpenThreadInPanel(threadRef, panelRef),
   });
   if (target === "panel" && panelRef !== null) {
-    useRightPanelStore.getState().openThread(panelRef, threadRef.threadId);
+    useRightPanelStore.getState().openThread(panelRef, threadRef.threadId, input.subagent);
   } else {
     input.navigate(threadRef);
   }

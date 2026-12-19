@@ -362,6 +362,20 @@ describe("rightPanelStore", () => {
     expect(panel).toMatchObject({ activeIcon: "side-chat", activeSurfaceId: "thread:child" });
   });
 
+  it("shows a subagent's thread beside the other tools, not among the side chats", () => {
+    const store = useRightPanelStore.getState();
+    const panel = () =>
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA);
+    store.openThread(refA, ThreadId.make("side"));
+    store.open(refA, "subagents");
+    store.openThread(refA, ThreadId.make("agent"), true);
+    expect(panel()).toMatchObject({ activeIcon: "others", activeSurfaceId: "thread:agent" });
+    store.closeSurface(refA, "thread:agent");
+    expect(panel()).toMatchObject({ isOpen: true, activeSurfaceId: "subagents" });
+    store.showIcon(refA, "side-chat");
+    expect(panel().activeSurfaceId).toBe("thread:side");
+  });
+
   // regression: a Source PR in a GitHub checkout opened as a GitHub PR "not found"
   it("takes a host-less pull request's host from its URL", () => {
     const sourcePullRequest = {

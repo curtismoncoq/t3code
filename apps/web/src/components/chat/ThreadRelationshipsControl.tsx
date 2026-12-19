@@ -64,7 +64,7 @@ import type { MessageResolver } from "~/i18n/messages";
 
 import { useArchivedThreadSnapshots } from "../../lib/archivedThreadsState";
 import { buildThreadRouteParams } from "../../threadRoutes";
-import type { SideThreadOpenIntent } from "@t3tools/client-runtime/side-thread";
+import { type SideThreadOpenIntent, sideThreadKindOf } from "@t3tools/client-runtime/side-thread";
 import { useLinkedThreadOpener } from "../../state/linkedThreadView";
 import {
   useProjects,
@@ -808,6 +808,7 @@ export function ThreadRelationshipsPanel(props: {
   const openSideThreadRow = (threadId: ThreadId, intent: SideThreadOpenIntent) => {
     openSideThread({
       threadRef: scopeThreadRef(props.environmentId, threadId),
+      subagent: sideThreadKindOf(graph.nodes.get(threadId)?.thread) !== "side-chat",
       panelRef: ref,
       intent,
       navigate: (threadRef) =>
