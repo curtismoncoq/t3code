@@ -25174,5 +25174,9 @@
   "fa7de5b27d4622aa": "Otwórz w nowej karcie",
   "60f6cc39d8c1f77b": "Gdzie otwierają się linki z czatu i terminala. W aplikacji linki otwierają się obok czatu. Przytrzymaj ⌘ lub Ctrl podczas klikania, aby otworzyć kartę w tym samym panelu, albo Shift, aby użyć domyślnej przeglądarki.",
   "a84d30068d68c49c": "Inne",
-  "ebd5e7a2c7a41e9f": "Widoki panelu"
+  "ebd5e7a2c7a41e9f": "Widoki panelu",
+  "38f11b9746771075": "Workflowy są wyłączone. Włącz je w Ustawienia → Laboratorium.",
+  "f959b1a40607ecd4": "Wczytywanie uruchomień workflowów…",
+  "cb9501439d2adeae": "Nie udało się wczytać uruchomień workflowów tego wątku.",
+  "5406d36a72bf2ab7": "Ten wątek nie ma jeszcze żadnych uruchomień workflowów."
 }

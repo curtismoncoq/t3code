@@ -1,7 +1,8 @@
 import "~/index.css";
 
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId, type WorkflowRun } from "@t3tools/contracts";
 import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
+import { AsyncResult, Atom } from "effect/reactivity";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { useState } from "react";
 import { page, userEvent } from "vite-plus/test/browser";
@@ -28,6 +29,47 @@ vi.mock(import("../state/entities"), async (original) => ({
       ? { title: SIDE_CHAT_TITLE, lineage: { sideChat: true }, runtime: null }
       : null) as never,
 }));
+
+const workflows = vi.hoisted(() => ({
+  runs: [] as ReadonlyArray<WorkflowRun>,
+  /** The items whose runs were read. */
+  reads: [] as string[],
+}));
+vi.mock(import("../state/server"), async (original) => {
+  const actual = await original();
+  return {
+    ...actual,
+    serverEnvironment: {
+      ...actual.serverEnvironment,
+      workflowRunsAbout: (({ input }: { readonly input: { readonly subject: string } }) =>
+        Atom.make(() => {
+          workflows.reads.push(input.subject);
+          return AsyncResult.success({ runs: workflows.runs, questions: [] });
+        })) as never,
+    },
+  };
+});
+vi.mock(import("./workflows/useWorkflowEnvironmentIds"), async (original) => ({
+  ...(await original()),
+  workflowEnvironmentIdsAtom: Atom.make([EnvironmentId.make("environment-local")]),
+}));
+const workflowRun = (runId: string, title: string, hour: number): WorkflowRun => ({
+  runId,
+  workflow: "triage",
+  version: 1,
+  title,
+  status: "completed",
+  detail: null,
+  result: null,
+  pauses: 0,
+  retired: false,
+  resumesAt: null,
+  parentRunId: null,
+  parentStep: null,
+  startedAt: new Date(Date.UTC(2026, 10, 1, hour)).toISOString(),
+  updatedAt: new Date(Date.UTC(2026, 10, 1, hour)).toISOString(),
+  endedAt: new Date(Date.UTC(2026, 10, 1, hour)).toISOString(),
+});
 
 const BROWSER_SURFACE: RightPanelSurface = {
   id: "browser:tab-1",
@@ -222,6 +264,94 @@ describe("icon bar", () => {
     await expect.element(page.getByRole("menuitem", { name: /^Terminal/ })).toBeVisible();
     expect(page.getByRole("menuitem", { name: /^Diff/ }).query()).toBeNull();
     expect(tabs()).toHaveLength(1);
+  });
+});
+
+describe("workflow runs", () => {
+  const about = (threadId: string) => ({
+    environmentId: EnvironmentId.make("environment-local"),
+    items: [{ subject: threadId }, { subject: "https://github.com/acme/app/pull/12" }],
+    origin: null,
+  });
+
+  it("opens a run of the thread from the launcher and the + menu, read only once one shows", async () => {
+    using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64");
+    workflows.reads.length = 0;
+    workflows.runs = [workflowRun("run-1", "Triage #12", 1), workflowRun("run-2", "Review #12", 2)];
+    const onOpenWorkflowRun = vi.fn();
+    const tabs = (props: Partial<RightPanelTabsProps>) => (
+      <RightPanelTabs
+        {...(panel(BROWSER_SURFACE, []).props as RightPanelTabsProps)}
+        keybindings={DEFAULT_RESOLVED_KEYBINDINGS}
+        activeIcon="others"
+        activeSurfaceId={null}
+        workflowRuns={about("thread-runs")}
+        onOpenWorkflowRun={onOpenWorkflowRun}
+        {...props}
+      />
+    );
+    await using screen = await render(tabs({ open: false }));
+    expect(workflows.reads).toEqual([]);
+
+    await screen.rerender(tabs({ open: true }));
+    const entry = screen.getByRole("button", { name: /^Workflow runs/ });
+    await expect.element(entry).toBeVisible();
+    expect(workflows.reads).toEqual(["thread-runs", "https://github.com/acme/app/pull/12"]);
+    await userEvent.keyboard("w");
+    await vi.waitFor(() => {
+      expect(
+        page
+          .getByRole("menuitem")
+          .elements()
+          .map((item) => item.textContent),
+      ).toEqual(["Review #12Done", "Triage #12Done"]);
+    });
+    await page.getByRole("menuitem", { name: /^Triage #12/ }).click();
+    expect(onOpenWorkflowRun.mock.calls[0]?.[0].node.run.runId).toBe("run-1");
+
+    await screen.rerender(
+      tabs({
+        open: true,
+        surfaces: [BROWSER_SURFACE],
+        activeSurfaceId: BROWSER_SURFACE.id,
+        workflowRuns: about("thread-menu"),
+      }),
+    );
+    expect(workflows.reads).not.toContain("thread-menu");
+    expect(await pressModT()).toBe(true);
+    await expect.element(page.getByRole("menuitem", { name: /^Workflow runs/ })).toBeVisible();
+    expect(workflows.reads).toContain("thread-menu");
+    await userEvent.keyboard("w");
+    const newest = page.getByRole("menuitem", { name: /^Review #12/ });
+    await expect.element(newest).toBeVisible();
+    await expect.element(newest).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    expect(onOpenWorkflowRun.mock.calls[1]?.[0].node.run.runId).toBe("run-2");
+    await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
+
+    expect(await pressModT()).toBe(true);
+    await expect.element(page.getByRole("menuitem", { name: /^Workflow runs/ })).toBeVisible();
+    expect(newest.query()).toBeNull();
+  });
+
+  it("says why it is disabled when the thread has no runs", async () => {
+    workflows.runs = [];
+    const onOpenWorkflowRun = vi.fn();
+    await using screen = await render(
+      <RightPanelTabs
+        {...(panel(BROWSER_SURFACE, []).props as RightPanelTabsProps)}
+        open
+        activeIcon="others"
+        activeSurfaceId={null}
+        workflowRuns={about("thread-none")}
+        onOpenWorkflowRun={onOpenWorkflowRun}
+      />,
+    );
+    const entry = screen.getByText("Workflow runs");
+    await expect.element(entry).toBeVisible();
+    expect(entry.element().closest("[aria-disabled='true']")).not.toBeNull();
+    await entry.hover();
+    await expect.element(page.getByText("This thread has no workflow runs yet.")).toBeVisible();
   });
 });
 

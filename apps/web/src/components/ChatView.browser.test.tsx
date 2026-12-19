@@ -5,6 +5,7 @@ import {
   ThreadId,
   WS_METHODS,
   type OrchestrationV2ThreadLaunchInput,
+  type WorkflowRun,
 } from "@t3tools/contracts";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import type * as Context from "effect/Context";
@@ -958,6 +959,90 @@ it("opening the right panel keeps the chat on screen", async () => {
     .element(page.getByRole("button", { name: "Diff", exact: true }))
     .toHaveAttribute("aria-pressed", "true");
   await expect.element(page.getByTestId("composer-editor")).toBeVisible();
+});
+
+it("a workflow run about the thread opens as a tab under Others, and its pull request under its own icon", async () => {
+  const thread = threadWithHistory("thread-workflow-run", 1);
+  const run: WorkflowRun = {
+    runId: "run-1",
+    workflow: "triage",
+    version: 1,
+    title: "Triage the crash",
+    status: "completed",
+    detail: null,
+    result: null,
+    pauses: 0,
+    retired: false,
+    resumesAt: null,
+    parentRunId: null,
+    parentStep: null,
+    startedAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:01:00.000Z",
+    endedAt: "2026-01-01T00:01:00.000Z",
+  };
+  using _environment = installFakeEnvironment([thread], { settings: { workflowsEnabled: true } });
+  using _about = answerRpc(WS_METHODS.workflowsAbout, (input: { readonly subject: string }) =>
+    Effect.succeed({ runs: input.subject === thread.id ? [run] : [], questions: [] }),
+  );
+  using _live = answerRpc(WS_METHODS.workflowsSubscribe, () =>
+    Stream.make({ workflows: [], runs: [run], questions: [] }).pipe(Stream.concat(Stream.never)),
+  );
+  using _detail = answerRpc(WS_METHODS.workflowsGet, () =>
+    Effect.succeed({
+      run,
+      steps: [],
+      references: [
+        {
+          kind: "pullRequest",
+          key: "github.com/acme/app#12",
+          address: {
+            projectId: PROJECT_ID,
+            host: "github.com",
+            repository: "acme/app",
+            number: 12,
+          },
+          title: "Fix the crash",
+          url: "https://github.com/acme/app/pull/12",
+          state: "open",
+          steps: [],
+          origin: "step",
+        },
+      ],
+      questions: [],
+      children: [],
+    }),
+  );
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  await page.viewport(1400, 900);
+  const router = getRouter(
+    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${thread.id}`] }),
+  );
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, {
+    // AppRoot brings its own router.
+    router: false,
+  });
+  await expect.element(page.getByTestId("composer-editor")).toBeVisible();
+
+  act(() =>
+    useRightPanelStore.getState().showIcon(scopeThreadRef(ENVIRONMENT_ID, thread.id), "others"),
+  );
+  await page.getByRole("button", { name: /^Workflow runs/ }).click();
+  await page.getByRole("menuitem", { name: /^Triage the crash/ }).click();
+  await expect
+    .element(page.getByRole("button", { name: "Others", exact: true }))
+    .toHaveAttribute("aria-pressed", "true");
+  await expect.element(page.getByRole("article", { name: "Triage the crash" })).toBeVisible();
+
+  await page.getByRole("button", { name: "#12 Fix the crash" }).click();
+  await expect
+    .element(page.getByRole("button", { name: "Pull request", exact: true }))
+    .toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Others", exact: true }).click();
+  await expect.element(page.getByRole("article", { name: "Triage the crash" })).toBeVisible();
 });
 
 it("leaves a deleted thread's link when the environment has no other threads", async () => {

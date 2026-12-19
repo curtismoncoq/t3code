@@ -226,6 +226,7 @@ import {
   selectThreadRightPanelState,
   withoutConversationSurfaces,
   useRightPanelStore,
+  withPullRequestUrlHost,
 } from "../rightPanelStore";
 import { isPreviewSupportedInRuntime, useThreadPreviewState } from "../previewStateStore";
 import { previewRuntimeTabId } from "../browser/previewRuntimeTabId";
@@ -468,6 +469,7 @@ import {
 } from "./PersistentThreadTerminals";
 import { ChatRightPanel } from "./chat/ChatRightPanel";
 import type { RightPanelTabsHandle } from "./RightPanelTabs";
+import { threadWorkflowRunsSource } from "./workflows/threadWorkflowRuns";
 import { useDraftEnvironmentRouting } from "./chat/useDraftEnvironmentRouting";
 import { branchMismatchBannerItem, extensionStatusBannerItem } from "./chat/ThreadActivityBanners";
 import { ThreadNow, ThreadSyncStatus } from "./chat/ThreadNow";
@@ -2930,6 +2932,7 @@ export default function ChatView(props: ChatViewProps) {
     onOpenToolDiffStable,
     openChangesFromThreadPanelStable,
     openFileSurfaceStable,
+    openWorkflowRunSurfaceStable,
     selectPanelIconStable,
     toggleRightPanelMaximizedStable,
     toggleRightPanelStable,
@@ -5028,6 +5031,20 @@ export default function ChatView(props: ChatViewProps) {
           subagentsStatus={subagentsTabStatus}
           sideChatAvailable={sideChat.available}
           sideChatDisabledReason={sideChatDisabledReason}
+          workflowRuns={
+            isServerThread
+              ? threadWorkflowRunsSource({
+                  threadRef: activeThreadRef,
+                  projectId: activeThread.projectId,
+                  pullRequests: visiblePullRequests,
+                  pullRequest:
+                    pullRequestPanelTarget && withPullRequestUrlHost(pullRequestPanelTarget),
+                  issues: activeThreadShell?.issues,
+                  workflowRun: activeThread.workflowRun,
+                })
+              : undefined
+          }
+          onOpenWorkflowRun={openWorkflowRunSurfaceStable}
         >
           {rightPanelContent}
         </ChatRightPanel>

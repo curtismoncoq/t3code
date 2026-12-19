@@ -23500,5 +23500,9 @@
   "fa7de5b27d4622aa": "Abrir em nova aba",
   "60f6cc39d8c1f77b": "Onde os links do chat e do terminal abrem. No app, os links abrem ao lado do chat. Segure ⌘ ou Ctrl ao clicar para abrir uma aba no mesmo painel, ou Shift para usar seu navegador padrão.",
   "a84d30068d68c49c": "Outros",
-  "ebd5e7a2c7a41e9f": "Visualizações do painel"
+  "ebd5e7a2c7a41e9f": "Visualizações do painel",
+  "38f11b9746771075": "Os workflows estão desativados. Ative-os em Configurações → Labs.",
+  "f959b1a40607ecd4": "Carregando execuções de workflow…",
+  "cb9501439d2adeae": "Não foi possível carregar as execuções de workflow desta conversa.",
+  "5406d36a72bf2ab7": "Esta conversa ainda não tem execuções de workflow."
 }

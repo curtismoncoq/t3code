@@ -23562,5 +23562,9 @@
   "fa7de5b27d4622aa": "In neuem Tab öffnen",
   "60f6cc39d8c1f77b": "Wo Links im Chat und im Terminal geöffnet werden. In der App öffnen sich Links neben dem Chat. Halte beim Klicken ⌘ oder Ctrl gedrückt, um einen Tab im selben Bereich zu öffnen, oder Shift, um deinen Standardbrowser zu verwenden.",
   "a84d30068d68c49c": "Weitere",
-  "ebd5e7a2c7a41e9f": "Panel-Ansichten"
+  "ebd5e7a2c7a41e9f": "Panel-Ansichten",
+  "38f11b9746771075": "Workflows sind aus. Aktiviere sie in den Einstellungen → Labs.",
+  "f959b1a40607ecd4": "Workflow-Ausführungen werden geladen…",
+  "cb9501439d2adeae": "Die Workflow-Ausführungen dieses Threads konnten nicht geladen werden.",
+  "5406d36a72bf2ab7": "Dieser Thread hat noch keine Workflow-Ausführungen."
 }

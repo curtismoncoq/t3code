@@ -23328,5 +23328,9 @@
   "fa7de5b27d4622aa": "Öppna i ny flik",
   "60f6cc39d8c1f77b": "Var länkar i chatten och terminalen öppnas. I appen öppnas länkar bredvid chatten. Håll ned ⌘ eller Ctrl när du klickar för att öppna en flik i samma ruta, eller Shift för att använda din standardwebbläsare.",
   "a84d30068d68c49c": "Övrigt",
-  "ebd5e7a2c7a41e9f": "Panelvyer"
+  "ebd5e7a2c7a41e9f": "Panelvyer",
+  "38f11b9746771075": "Arbetsflöden är avstängda. Slå på dem i Inställningar → Labs.",
+  "f959b1a40607ecd4": "Läser in arbetsflödeskörningar…",
+  "cb9501439d2adeae": "Det gick inte att läsa in den här trådens arbetsflödeskörningar.",
+  "5406d36a72bf2ab7": "Den här tråden har inga arbetsflödeskörningar ännu."
 }

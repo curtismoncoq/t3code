@@ -3,6 +3,7 @@ import { EnvironmentId, RunId, ThreadId } from "@t3tools/contracts";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 
 import { useClosedViewStore } from "./closedViewStore";
+import { placeMainBrowser } from "./mainBrowserTabs";
 import {
   hostRightPanel,
   isPreviewFileSurface,
@@ -838,6 +839,60 @@ describe("rightPanelStore", () => {
     expect(state().surfaces.map((surface) => surface.id)).toEqual(["files", "diff"]);
     store.toggleVisibility(refA);
     expect(state()).toMatchObject({ isOpen: true, activeIcon: "files" });
+  });
+
+  it("opens workflow runs as tabs of Others beside the panel's other tabs", () => {
+    const store = useRightPanelStore.getState();
+    const state = () =>
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA);
+    const run = (runId: string, title: string) => ({ environmentId: "env-1", runId, title });
+
+    store.open(refA, "diff");
+    store.openTerminal(refA, "term-1");
+    store.openWorkflowRun(refA, run("run-1", "Triage"));
+    store.openWorkflowRun(refA, run("run-2", "Review"));
+    store.open(refA, "diff");
+    store.openWorkflowRun(refA, run("run-1", "Triage #12"));
+    expect(state()).toMatchObject({
+      isOpen: true,
+      activeIcon: "others",
+      activeSurfaceId: "workflow-run:env-1:run-1",
+    });
+    expect(state().surfaces.map((surface) => surface.id)).toEqual([
+      "diff",
+      "terminal:term-1",
+      "workflow-run:env-1:run-1",
+      "workflow-run:env-1:run-2",
+    ]);
+    expect(state().surfaces[2]).toMatchObject({ title: "Triage #12" });
+  });
+
+  it("closes when its last tool tab moves to the main view and shows it under Others on return", () => {
+    const store = useRightPanelStore.getState();
+    const state = () =>
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA);
+    store.open(refA, "diff");
+
+    store.openTerminal(refA, "term-1");
+    store.closeTerminal(refA, "terminal:term-1", "term-1");
+    expect(state()).toMatchObject({ isOpen: false, activeSurfaceId: null });
+    store.openTerminal(refA, "term-1");
+    expect(state()).toMatchObject({
+      isOpen: true,
+      activeIcon: "others",
+      activeSurfaceId: "terminal:term-1",
+    });
+    store.closeSurface(refA, "terminal:term-1");
+
+    store.openBrowser(refA, "tab-1");
+    placeMainBrowser(refA, "tab-1");
+    expect(state()).toMatchObject({ isOpen: false, activeSurfaceId: null });
+    store.openBrowser(refA, "tab-1");
+    expect(state()).toMatchObject({
+      isOpen: true,
+      activeIcon: "others",
+      activeSurfaceId: "browser:tab-1",
+    });
   });
 
   it("drops panel state saved before the icon bar", async () => {

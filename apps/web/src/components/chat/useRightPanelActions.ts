@@ -56,6 +56,7 @@ import { stackedThreadToast, toastManager } from "../ui/toast";
 import { openDeviceSetupDialog } from "./ChatOverlayHosts";
 import { previewEnvironment } from "../../state/preview";
 import { useAtomCommand } from "../../state/use-atom-command";
+import type { ThreadWorkflowRun } from "../workflows/threadWorkflowRuns";
 import type { ChatShortcutCommands } from "./useChatShortcuts";
 interface RightPanelActionsInput {
   readonly activeThreadRef: ScopedThreadRef | null;
@@ -210,6 +211,12 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     useRightPanelStore.getState().open(activeThreadRef, "subagents");
   };
   const addSubagentsSurfaceStable = useStableCallback(addSubagentsSurface);
+  const openWorkflowRunSurface = ({ environmentId, node }: ThreadWorkflowRun) => {
+    if (!activeThreadRef) return;
+    const { runId, title } = node.run;
+    useRightPanelStore.getState().openWorkflowRun(activeThreadRef, { environmentId, runId, title });
+  };
+  const openWorkflowRunSurfaceStable = useStableCallback(openWorkflowRunSurface);
   const addDeviceSurface = () => {
     if (!activeThreadRef) return;
     if (needsDeviceSetup(readLoadedDeviceState(activeThreadRef.environmentId), serverSettings)) {
@@ -422,6 +429,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     onToggleDiffStable,
     openChangesFromThreadPanelStable,
     openFileSurfaceStable,
+    openWorkflowRunSurfaceStable,
     selectPanelIconStable,
     toggleRightPanelMaximizedStable,
     toggleRightPanelStable,

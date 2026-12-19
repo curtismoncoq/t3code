@@ -23491,5 +23491,9 @@
   "fa7de5b27d4622aa": "Abrir en una pestaña nueva",
   "60f6cc39d8c1f77b": "Dónde se abren los enlaces del chat y la terminal. En la app, los enlaces se abren junto al chat. Mantén ⌘ o Ctrl al hacer clic para abrir una pestaña en el mismo panel, o Shift para usar tu navegador predeterminado.",
   "a84d30068d68c49c": "Otros",
-  "ebd5e7a2c7a41e9f": "Vistas del panel"
+  "ebd5e7a2c7a41e9f": "Vistas del panel",
+  "38f11b9746771075": "Los flujos de trabajo están desactivados. Actívalos en Ajustes → Labs.",
+  "f959b1a40607ecd4": "Cargando ejecuciones de flujos de trabajo…",
+  "cb9501439d2adeae": "No se pudieron cargar las ejecuciones de flujos de trabajo de este hilo.",
+  "5406d36a72bf2ab7": "Este hilo aún no tiene ejecuciones de flujos de trabajo."
 }
