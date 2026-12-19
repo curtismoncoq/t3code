@@ -634,7 +634,13 @@ function RightPanelEmptyState(props: {
       {props.icon !== undefined && availableActions.length === 0 ? (
         <RightPanelIconEmpty
           icon={props.icon}
-          hint={visibleActions.length === 1 ? visibleActions[0]!.disabledReason : null}
+          hint={
+            visibleActions.length === 1
+              ? visibleActions[0]!.disabledReason
+              : props.icon === "side-chat"
+                ? props.sideChatDisabledReason
+                : null
+          }
         />
       ) : (
         <div className="w-full max-w-xs py-6">
@@ -1553,8 +1559,15 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     (action) => addMenuIcon === undefined || rightPanelIconOf(action) === addMenuIcon,
   );
   const canAddSurface = addMenuActions.some((action) => action.available);
+  // Its menu would hold one entry, so Side chat's + starts one directly. It is disabled while
+  // there is a reason to show, and left out on a connection that may not start any.
+  const addsSideChat = activeIcon === "side-chat";
+  const sideChatBlockedReason = canAddSurface
+    ? null
+    : (addMenuActions[0]?.disabledReason ?? props.sideChatDisabledReason ?? null);
 
-  if ((props.open === false || !canAddSurface) && addSurfaceMenuOpen) setAddSurfaceMenuOpen(false);
+  if ((props.open === false || !canAddSurface || addsSideChat) && addSurfaceMenuOpen)
+    setAddSurfaceMenuOpen(false);
 
   // The panel is open whenever this button shows, so the label resolves the binding as open.
   const addSurfaceShortcutLabel = shortcutLabelForCommand(props.keybindings, "rightPanel.new", {
@@ -1567,6 +1580,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     if (!showsAddMenu) props.onSelectIcon?.("others");
     setAddSurfaceMenuOpen(true);
   };
+  const addSurface = () => (addsSideChat ? props.onAddSideChat?.() : openAddSurfaceMenu());
   const addSurfaceMenuBlocked = () =>
     !addSurfaceMenuOpen && view.document.querySelector(LAUNCHER_SHORTCUT_BLOCKING_LAYERS) !== null;
   const onNewSurfaceKeyDown = useEffectEvent((event: KeyboardEvent) => {
@@ -1583,7 +1597,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     event.stopPropagation();
     if (!event.repeat && !addSurfaceMenuOpen) {
       addSurfaceTriggerRef.current?.focus();
-      openAddSurfaceMenu();
+      addSurface();
     }
   });
   // Forwarded from a focused browser page. Focusing the trigger here would let ChatView's
@@ -1593,7 +1607,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     // A main pane's page opens that pane's new tab menu instead.
     const mainPage = focusedMainBrowserTabId(view.document);
     if (mainPage && !props.surfaces.some((surface) => surface.id === "browser:" + mainPage)) return;
-    openAddSurfaceMenu();
+    addSurface();
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes document keydown and the desktop menu action (forwarded from a focused browser page) for the new surface shortcut while the panel is open and can add a surface
   useEffect(() => {
@@ -1897,7 +1911,30 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
               );
             })}
           </SortableTabList>
-          {props.open !== false && canAddSurface && showsAddMenu ? (
+          {props.open !== false && addsSideChat && (canAddSurface || sideChatBlockedReason) ? (
+            <SharedTooltipTrigger
+              render={
+                <Button
+                  aria-label={gt`New side chat`}
+                  aria-disabled={!canAddSurface || undefined}
+                  className="shrink-0"
+                  onClick={canAddSurface ? props.onAddSideChat : undefined}
+                  size="icon-xs"
+                  variant="ghost-muted"
+                />
+              }
+              label={
+                sideChatBlockedReason ??
+                (addSurfaceShortcutLabel
+                  ? gt`New side chat (${{ shortcut: addSurfaceShortcutLabel }})`
+                  : gt`New side chat`)
+              }
+              side="bottom"
+            >
+              <Plus className="size-3.5" />
+            </SharedTooltipTrigger>
+          ) : null}
+          {props.open !== false && canAddSurface && showsAddMenu && !addsSideChat ? (
             <Menu open={addSurfaceMenuOpen} onOpenChange={setAddSurfaceMenuOpen}>
               <SharedTooltipTrigger
                 render={

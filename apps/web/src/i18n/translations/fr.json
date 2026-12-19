@@ -23599,5 +23599,7 @@
   "fa7de5b27d4622aa": "Ouvrir dans un nouvel onglet",
   "60f6cc39d8c1f77b": "Où s’ouvrent les liens du chat et du terminal. Dans l’app, les liens s’ouvrent à côté du chat. Maintenez ⌘ ou Ctrl en cliquant pour ouvrir un onglet dans le même volet, ou Shift pour utiliser votre navigateur par défaut.",
   "a84d30068d68c49c": "Autres",
-  "ebd5e7a2c7a41e9f": "Vues du panneau"
+  "ebd5e7a2c7a41e9f": "Vues du panneau",
+  "9f2a43af80632028": "Nouvelle discussion annexe",
+  "f51ebeb3d20e847d": ["Nouvelle discussion annexe (", ["shortcut"], ")"]
 }

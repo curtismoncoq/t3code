@@ -223,6 +223,40 @@ describe("icon bar", () => {
     expect(page.getByRole("menuitem", { name: /^Diff/ }).query()).toBeNull();
     expect(tabs()).toHaveLength(1);
   });
+
+  it("starts a side chat from its + without a menu, or says why it cannot", async () => {
+    using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64");
+    const onAddSideChat = vi.fn();
+    const sideChatPanel = (disabledReason: string | null) => (
+      <RightPanelTabs
+        {...(panel(DIFF_SURFACE).props as RightPanelTabsProps)}
+        open
+        keybindings={DEFAULT_RESOLVED_KEYBINDINGS}
+        activeIcon="side-chat"
+        activeSurfaceId={null}
+        onAddSideChat={disabledReason === null ? onAddSideChat : undefined}
+        sideChatAvailable={disabledReason === null}
+        sideChatDisabledReason={disabledReason}
+      />
+    );
+    const reason = "Subagent threads cannot start side chats.";
+    await using screen = await render(sideChatPanel(reason));
+    const add = screen.getByRole("button", { name: "New side chat", exact: true });
+    await expect.element(add).toHaveAttribute("aria-disabled", "true");
+    await expect.element(page.getByText(reason)).toBeVisible();
+    await userEvent.hover(add);
+    // The empty state and the tooltip.
+    await vi.waitFor(() => expect(page.getByText(reason).all()).toHaveLength(2));
+
+    await screen.rerender(sideChatPanel(null));
+    await expect.element(add).not.toHaveAttribute("aria-disabled");
+    expect(onAddSideChat).not.toHaveBeenCalled();
+    await add.click();
+    expect(onAddSideChat).toHaveBeenCalledTimes(1);
+    expect(await pressModT()).toBe(true);
+    expect(onAddSideChat).toHaveBeenCalledTimes(2);
+    expect(page.getByRole("menu").query()).toBeNull();
+  });
 });
 
 describe("preview file tab context menu", () => {

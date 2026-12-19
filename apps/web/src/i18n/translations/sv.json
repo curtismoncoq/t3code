@@ -23328,5 +23328,7 @@
   "fa7de5b27d4622aa": "Öppna i ny flik",
   "60f6cc39d8c1f77b": "Var länkar i chatten och terminalen öppnas. I appen öppnas länkar bredvid chatten. Håll ned ⌘ eller Ctrl när du klickar för att öppna en flik i samma ruta, eller Shift för att använda din standardwebbläsare.",
   "a84d30068d68c49c": "Övrigt",
-  "ebd5e7a2c7a41e9f": "Panelvyer"
+  "ebd5e7a2c7a41e9f": "Panelvyer",
+  "9f2a43af80632028": "Ny sidochatt",
+  "f51ebeb3d20e847d": ["Ny sidochatt (", ["shortcut"], ")"]
 }

@@ -960,6 +960,63 @@ it("opening the right panel keeps the chat on screen", async () => {
   await expect.element(page.getByTestId("composer-editor")).toBeVisible();
 });
 
+it("starts, adds and deletes side chats under their panel icon", async () => {
+  const thread = threadWithHistory("side-icon", 1);
+  const threadRef = scopeThreadRef(ENVIRONMENT_ID, thread.id);
+  using _environment = installFakeEnvironment([thread], { acceptCommands: true });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+    confirmThreadDelete: false,
+  });
+  await page.viewport(1400, 900);
+  const router = getRouter(
+    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${thread.id}`] }),
+  );
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, {
+    // AppRoot brings its own router.
+    router: false,
+  });
+  await expect.element(page.getByText(`Answer 0 for ${thread.id}.`)).toBeVisible();
+  act(() => useRightPanelStore.getState().open(threadRef, "diff"));
+
+  const icon = page
+    .getByRole("group", { name: "Panel views" })
+    .getByRole("button", { name: "Side chat", exact: true });
+  const forks = () => dispatchedCommands().filter((command) => command.type === "thread.fork");
+  const tabs = () => [
+    ...document.querySelectorAll("[data-right-panel-tab-list] [data-active-tab]"),
+  ];
+  const activeTabs = () => tabs().map((tab) => tab.getAttribute("data-active-tab"));
+
+  await icon.click();
+  await expect.element(page.getByRole("heading", { name: "Open a surface" })).toBeVisible();
+  expect(forks()).toHaveLength(0);
+
+  await userEvent.keyboard("s");
+  await vi.waitFor(() => expect(activeTabs()).toEqual(["true"]));
+  await page.getByRole("button", { name: "New side chat", exact: true }).click();
+  await vi.waitFor(() => expect(activeTabs()).toEqual(["false", "true"]));
+  expect(forks()).toHaveLength(2);
+
+  const deleteSideChat = page.getByRole("button", { name: "Delete side chat" });
+  await deleteSideChat.click();
+  await vi.waitFor(() => expect(activeTabs()).toEqual(["true"]));
+  await expect.element(icon).toHaveAttribute("aria-pressed", "true");
+  await deleteSideChat.click();
+  await expect.element(icon).not.toBeInTheDocument();
+  expect(
+    dispatchedCommands().flatMap((command) =>
+      command.type === "thread.delete" ? [command.threadId] : [],
+    ),
+  ).toEqual(
+    forks()
+      .map((command) => command.targetThreadId)
+      .toReversed(),
+  );
+});
+
 it("leaves a deleted thread's link when the environment has no other threads", async () => {
   const deleted = { ...threadWithHistory("thread-deleted", 1), deleted: true as const };
   using _environment = installFakeEnvironment([deleted]);
