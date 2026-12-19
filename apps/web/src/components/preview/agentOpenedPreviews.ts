@@ -44,8 +44,8 @@ import { environmentSummaries } from "../../state/presentation";
 import { environmentServerConfigsAtom } from "../../state/server";
 
 /**
- * Marks what an agent revealed without moving focus: an unread cue on a page in a main tab, and a
- * float for a side chat's. Any other page joins the panel's Others in `followPreviewSessions`.
+ * Shows what an agent revealed without moving focus: an unread cue on the page's main or panel tab,
+ * and a float for a side chat's.
  */
 export function revealServerTabs(
   threadRef: ScopedThreadRef,
@@ -65,6 +65,7 @@ export function revealServerTabs(
       continue;
     }
     if (mainBrowserFor(threadRef, session.tabId)) placeMainBrowser(threadRef, session.tabId, true);
+    else useRightPanelStore.getState().markBrowserUnread(threadRef, session.tabId);
   }
 }
 

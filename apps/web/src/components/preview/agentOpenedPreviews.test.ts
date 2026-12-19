@@ -24,7 +24,7 @@ import {
   setActivePreviewTab,
   type ThreadPreviewState,
 } from "../../previewStateStore";
-import { hostRightPanel, useRightPanelStore } from "../../rightPanelStore";
+import { hasUnreadSurface, hostRightPanel, useRightPanelStore } from "../../rightPanelStore";
 import {
   applyDeviceSnapshot,
   dockFloatingPreviewInPanel,
@@ -209,7 +209,7 @@ describe("revealServerTabs", () => {
     return source?.kind === "browser" ? source.tabId : null;
   };
 
-  it("marks a revealed page unread only where it already has a main tab", () => {
+  it("marks a revealed page unread on its main tab, or on a panel tab until it is on screen", () => {
     setup();
     placeMainBrowser(ref, "tab_main");
     revealServerTabs(ref, [tab("tab_main", true), tab("tab_other", true)], {
@@ -219,6 +219,16 @@ describe("revealServerTabs", () => {
     expect(Object.values(useMainBrowsers.getState().tabs)).toMatchObject([
       { tabId: "tab_main", unread: true },
     ]);
+    const panel = () => useRightPanelStore.getState().byThreadKey[threadKey];
+    expect(panel()).toMatchObject({
+      isOpen: false,
+      surfaces: [{ resourceId: "tab_other", unread: true }],
+    });
+
+    useRightPanelStore.getState().open(ref, "diff");
+    expect(hasUnreadSurface(panel()!.surfaces)).toBe(true);
+    useRightPanelStore.getState().activateSurface(ref, "browser:tab_other");
+    expect(hasUnreadSurface(panel()!.surfaces)).toBe(false);
   });
 
   it("does not steal focus from an open panel on a forced reveal", () => {

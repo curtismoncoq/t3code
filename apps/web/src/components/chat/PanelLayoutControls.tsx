@@ -5,7 +5,7 @@ import {
   Maximize2Icon,
   Minimize2Icon,
 } from "lucide-react";
-import { useGT } from "gt-react";
+import { useGT, useMessages } from "gt-react";
 import { memo, type ReactNode, useLayoutEffect, useRef } from "react";
 
 import { cn } from "~/lib/utils";
@@ -18,6 +18,7 @@ import { useMobileSidebarSheetMounted } from "../ui/sidebar";
 import { Toggle } from "../ui/toggle";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { preloadThreadTerminalDrawer } from "../PersistentThreadTerminals";
+import { UNREAD_PAGE_LABEL, UnreadPageDot } from "../RightPanelIconBar";
 
 /** Matches the right inset of `ThreadPanelHeaderControl`. */
 const THREAD_PANEL_HEADER_INSET_PX = 12;
@@ -35,6 +36,8 @@ export interface PanelLayoutControlsProps {
   threadPanelShortcutLabel: string | null;
   rightPanelAvailable: boolean;
   rightPanelOpen: boolean;
+  /** The closed panel holds a page opened unseen. */
+  rightPanelUnread?: boolean;
   rightPanelShortcutLabel: string | null;
   rightPanelUnavailableLabel?: string;
   onToggleTerminal: () => void;
@@ -55,6 +58,7 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
   threadPanelShortcutLabel,
   rightPanelAvailable,
   rightPanelOpen,
+  rightPanelUnread = false,
   rightPanelShortcutLabel,
   rightPanelUnavailableLabel,
   onToggleTerminal,
@@ -62,6 +66,8 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
   onToggleRightPanel,
 }: PanelLayoutControlsProps) {
   const gt = useGT();
+  const messages = useMessages();
+  const rightPanelLabel = gt`Toggle right panel`;
   const ownerDocument = useOwnerWindow().document;
   const closeFromPanelByPointer = useRef(false);
   const threadPanelToggle = (
@@ -140,7 +146,7 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
           side="bottom"
         >
           <Toggle
-            className="shrink-0 [-webkit-app-region:no-drag]"
+            className="relative shrink-0 [-webkit-app-region:no-drag]"
             pressed={rightPanelOpen}
             onPointerDown={() => {
               // The press moves focus onto this button, so read where it was first.
@@ -157,13 +163,20 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
               onToggleRightPanel();
               if (shouldFocusChat) requestWorkspaceContentFocus(ownerDocument);
             }}
-            aria-label={gt`Toggle right panel`}
+            aria-label={
+              rightPanelUnread
+                ? gt`${{ title: rightPanelLabel }}, ${{ state: messages(UNREAD_PAGE_LABEL) }}`
+                : rightPanelLabel
+            }
             data-right-panel-toggle
             variant="ghost"
             size="sm"
             disabled={!rightPanelAvailable}
           >
-            <PanelRightIcon className="size-4" />
+            <span className="relative flex">
+              <PanelRightIcon className="size-4" />
+              {rightPanelUnread ? <UnreadPageDot /> : null}
+            </span>
           </Toggle>
         </SharedTooltipTrigger>
       ) : null}

@@ -88,6 +88,7 @@ import { focusedMainBrowserTabId } from "~/mainBrowserTabs";
 import {
   isPreviewFileSurface,
   type RightPanelIcon,
+  hasUnreadSurface,
   rightPanelIconOf,
   type RightPanelSurface,
 } from "~/rightPanelStore";
@@ -137,7 +138,12 @@ import {
 import { useEnvironmentQuery } from "~/state/query";
 import { COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS } from "~/workspaceTitlebar";
 
-import { RIGHT_PANEL_ICONS, RightPanelIconBar } from "./RightPanelIconBar";
+import {
+  RIGHT_PANEL_ICONS,
+  RightPanelIconBar,
+  UNREAD_PAGE_LABEL,
+  UnreadPageDot,
+} from "./RightPanelIconBar";
 import { PreviewPanelShell, type PreviewPanelMode } from "./preview/PreviewPanelShell";
 import { FaviconImage } from "./preview/PreviewFaviconIcon";
 import { previewBridge } from "./preview/previewBridge";
@@ -933,7 +939,12 @@ function SurfaceIcon({
 }) {
   switch (surface.kind) {
     case "preview":
-      return <PreviewFavicon capturedUrl={previewCapturedUrl} url={previewUrl} />;
+      return (
+        <>
+          <PreviewFavicon capturedUrl={previewCapturedUrl} url={previewUrl} />
+          {hasUnreadSurface([surface]) ? <UnreadPageDot /> : null}
+        </>
+      );
     case "diff":
       return <FileDiff className="size-3 shrink-0" />;
     case "files":
@@ -1319,6 +1330,11 @@ function RightPanelTab(
           ? "needs input"
           : "running";
   const tabActivityState = sideChatState ?? subagentsTabState;
+  const tabStateLabel = hasUnreadSurface([surface])
+    ? UNREAD_PAGE_LABEL
+    : tabActivityState === null
+      ? null
+      : SIDE_CHAT_STATE_LABELS[tabActivityState];
   const content = (
     <>
       <PanelTabCloseButton label={gt`Close ${{ title }}`} onClick={() => onClose(surface)}>
@@ -1398,9 +1414,9 @@ function RightPanelTab(
               className="cursor-pointer flex min-w-0 items-center before:absolute before:inset-0 before:-z-10 before:rounded-md"
               aria-pressed={props.active || props.selected}
               aria-label={
-                tabActivityState === null
+                tabStateLabel === null
                   ? undefined
-                  : gt`${{ title }}, ${{ state: messages(SIDE_CHAT_STATE_LABELS[tabActivityState]) }}`
+                  : gt`${{ title }}, ${{ state: messages(tabStateLabel) }}`
               }
               onPointerEnter={
                 props.active ? undefined : () => preloadRightPanelSurface(surface.kind)
@@ -2264,6 +2280,9 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
             <div className="flex h-full w-max items-center">
               <RightPanelIconBar
                 activeIcon={activeIcon}
+                unreadIcon={
+                  activeIcon !== "others" && hasUnreadSurface(props.surfaces) ? "others" : undefined
+                }
                 onSelect={(icon) => props.onSelectIcon?.(icon)}
               />
             </div>

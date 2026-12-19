@@ -29,7 +29,13 @@ export interface DeviceTabTarget {
 }
 
 export type RightPanelSurface =
-  | { id: `browser:${string}`; kind: "preview"; resourceId: string }
+  | {
+      id: `browser:${string}`;
+      kind: "preview";
+      resourceId: string;
+      /** An agent opened or showed the page while it was out of sight. */
+      unread?: true;
+    }
   | { id: "browser:new"; kind: "preview"; resourceId: null }
   | { id: "device" | `device:${string}`; kind: "device"; target?: DeviceTabTarget; title?: string }
   | {
@@ -257,6 +263,8 @@ interface RightPanelStoreState {
   openDevice: (ref: ScopedThreadRef, target: DeviceTabTarget, automatic?: boolean) => void;
   renameDevice: (ref: ScopedThreadRef, surfaceId: string, title: string) => void;
   openBrowser: (ref: ScopedThreadRef, tabId: string | null) => void;
+  /** Adds or marks a page's tab without showing it. The mark goes once the page is on screen. */
+  markBrowserUnread: (ref: ScopedThreadRef, tabId: string) => void;
   openFile: (
     ref: ScopedThreadRef,
     relativePath: string,
@@ -577,6 +585,17 @@ const onLinkedItemsList = (current: ThreadRightPanelState): ThreadRightPanelStat
 export const showsLinkedItemsList = (state: ThreadRightPanelState): boolean =>
   state.isOpen && state.activeIcon === "linked-items" && state.activeSurfaceId === null;
 
+const withActiveRead = (current: ThreadRightPanelState): ThreadRightPanelState => {
+  if (!current.isOpen) return current;
+  const active = current.surfaces.find((surface) => surface.id === current.activeSurfaceId);
+  if (active?.kind !== "preview" || active.resourceId === null || !active.unread) return current;
+  const { unread: _seen, ...read } = active;
+  return {
+    ...current,
+    surfaces: current.surfaces.map((surface) => (surface === active ? read : surface)),
+  };
+};
+
 const withActiveIcon = (current: ThreadRightPanelState): ThreadRightPanelState => {
   const active = current.surfaces.find((surface) => surface.id === current.activeSurfaceId);
   if (!active) return current;
@@ -607,6 +626,11 @@ export function rightPanelIconSurface(
   const last = icon === "linked-items" ? undefined : surfaces.at(-1);
   return surfaces.find((surface) => surface.id === rememberedId) ?? last ?? null;
 }
+
+export const hasUnreadSurface = (surfaces: readonly RightPanelSurface[]): boolean =>
+  surfaces.some(
+    (surface) => surface.kind === "preview" && surface.resourceId !== null && surface.unread,
+  );
 
 /** Opens a panel that has no icon chosen yet on the file tree. */
 const opened = (current: ThreadRightPanelState): ThreadRightPanelState =>
@@ -652,7 +676,7 @@ const updateThreadStateMap = (
   updater: (current: ThreadRightPanelState) => ThreadRightPanelState,
 ): Record<string, ThreadRightPanelState> => {
   const current = byThreadKey[threadKey] ?? EMPTY_THREAD_STATE;
-  const next = withActiveIcon(updater(current));
+  const next = withActiveRead(withActiveIcon(updater(current)));
   if (
     !next.isOpen &&
     next.activeIcon !== "linked-items" &&
@@ -1077,6 +1101,24 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
               ? current.surfaces.filter((entry) => entry.id !== "browser:new")
               : current.surfaces;
             return upsertSurface({ ...current, surfaces: withoutPlaceholder }, surface);
+          }),
+        ),
+      markBrowserUnread: (ref, tabId) =>
+        set((state) =>
+          automaticUpdate(state, scopedThreadKey(ref), (current) => {
+            const surface: RightPanelSurface = {
+              id: `browser:${tabId}`,
+              kind: "preview",
+              resourceId: tabId,
+              unread: true,
+            };
+            const known = current.surfaces.some((entry) => entry.id === surface.id);
+            return {
+              ...current,
+              surfaces: known
+                ? current.surfaces.map((entry) => (entry.id === surface.id ? surface : entry))
+                : [...current.surfaces, surface],
+            };
           }),
         ),
       openPullRequest: (ref, target) =>
