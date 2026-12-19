@@ -17,6 +17,7 @@ import { focusPanelTerminalAfterClose } from "../lib/terminalFocus";
 import { readLocalApi } from "../localApi";
 import { setActivePreviewTab, useThreadPreviewState } from "../previewStateStore";
 import {
+  rightPanelIconOf,
   selectActiveRightPanelSurface,
   selectThreadRightPanelState,
   useRightPanelStore,
@@ -49,8 +50,8 @@ export function useRightPanelSurfaceClose(input: {
   const previewState = useThreadPreviewState(threadRef);
   const terminalActions = useThreadTerminalActions(threadRef);
   const storeCloseTerminal = useTerminalUiStateStore((state) => state.closeTerminal);
-  const surfaces = useRightPanelStore(
-    (state) => selectThreadRightPanelState(state.byThreadKey, threadRef).surfaces,
+  const { surfaces, activeSurfaceId } = useRightPanelStore((state) =>
+    selectThreadRightPanelState(state.byThreadKey, threadRef),
   );
 
   const releaseSurfaceResources = (ref: ScopedThreadRef, surface: RightPanelSurface) => {
@@ -181,15 +182,22 @@ export function useRightPanelSurfaceClose(input: {
       },
     );
   });
+  // The tab strip shows one icon's tabs, so its bulk closes leave the other icons alone.
+  const iconPeers = (surface: RightPanelSurface) =>
+    surfaces.filter((entry) => rightPanelIconOf(entry) === rightPanelIconOf(surface));
   const closeOtherSurfaces = useStableCallback((surface: RightPanelSurface) =>
-    closeSurfaces(surfaces.filter((entry) => entry.id !== surface.id)),
+    closeSurfaces(iconPeers(surface).filter((entry) => entry.id !== surface.id)),
   );
   const closeSurfacesToRight = useStableCallback((surface: RightPanelSurface) => {
-    const surfaceIndex = surfaces.findIndex((entry) => entry.id === surface.id);
+    const peers = iconPeers(surface);
+    const surfaceIndex = peers.findIndex((entry) => entry.id === surface.id);
     if (surfaceIndex < 0) return;
-    closeSurfaces(surfaces.slice(surfaceIndex + 1));
+    closeSurfaces(peers.slice(surfaceIndex + 1));
   });
-  const closeAllSurfaces = useStableCallback(() => closeSurfaces(surfaces));
+  const closeAllSurfaces = useStableCallback(() => {
+    const active = surfaces.find((entry) => entry.id === activeSurfaceId);
+    if (active) closeSurfaces(iconPeers(active));
+  });
   const closeSelectedSurfaces = useStableCallback(closeSurfaces);
 
   return {

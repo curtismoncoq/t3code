@@ -30,6 +30,8 @@ import {
   selectThreadPanelOpen,
   selectThreadRightPanelState,
   type FileTabMode,
+  type RightPanelIcon,
+  rightPanelIconSurface,
   type RightPanelSurface,
   useRightPanelStore,
   withPullRequestUrlHost,
@@ -195,6 +197,14 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     useRightPanelStore.getState().open(activeThreadRef, "pull-requests");
   };
   const addPullRequestsSurfaceStable = useStableCallback(addPullRequestsSurface);
+  const addPullRequestSurface = () => {
+    if (!supportsPullRequests || activeThreadRef === null || pullRequestPanelTarget === null)
+      return;
+    useRightPanelStore
+      .getState()
+      .openPullRequest(activeThreadRef, withPullRequestUrlHost(pullRequestPanelTarget));
+  };
+  const addPullRequestSurfaceStable = useStableCallback(addPullRequestSurface);
   const addSubagentsSurface = () => {
     if (!activeThreadRef || !subagentsSurfaceAvailable) return;
     useRightPanelStore.getState().open(activeThreadRef, "subagents");
@@ -288,6 +298,22 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     }
   };
   const activateRightPanelSurfaceStable = useStableCallback(activateRightPanelSurface);
+  const selectPanelIcon = (icon: RightPanelIcon) => {
+    if (!activeThreadRef) return;
+    const store = useRightPanelStore.getState();
+    const panel = selectThreadRightPanelState(store.byThreadKey, activeThreadRef);
+    const surface = rightPanelIconSurface(panel, icon);
+    // From an open file, Files leads back to the tree.
+    if (icon === "files" && activeProject && (!surface || panel.activeIcon === "files"))
+      return addFilesSurface();
+    if (icon === "pull-request" && supportsPullRequests && pullRequestPanelTarget !== null)
+      return addPullRequestSurface();
+    if (surface) return activateRightPanelSurface(surface);
+    if (icon === "diff" && diffAvailable) return addDiffSurface();
+    if (icon === "linked-items" && pullRequestsSurfaceAvailable) return addPullRequestsSurface();
+    store.showIcon(activeThreadRef, icon);
+  };
+  const selectPanelIconStable = useStableCallback(selectPanelIcon);
   const toggleRightPanel = () => {
     if (!activeThreadRef) return;
     if (rightPanelOpen) {
@@ -350,14 +376,6 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     });
   };
   const copyRightPanelFilePathStable = useStableCallback(copyRightPanelFilePath);
-  const addPullRequestSurface = () => {
-    if (!supportsPullRequests || activeThreadRef === null || pullRequestPanelTarget === null)
-      return;
-    useRightPanelStore
-      .getState()
-      .openPullRequest(activeThreadRef, withPullRequestUrlHost(pullRequestPanelTarget));
-  };
-  const addPullRequestSurfaceStable = useStableCallback(addPullRequestSurface);
   const onOpenToolDiffStable = useStableCallback((target: ToolCallDiffTarget) => {
     if (!isServerThread || !activeThreadRef) return;
     useDiffPanelStore.getState().selectToolCall(activeThreadRef, target);
@@ -404,6 +422,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     onToggleDiffStable,
     openChangesFromThreadPanelStable,
     openFileSurfaceStable,
+    selectPanelIconStable,
     toggleRightPanelMaximizedStable,
     toggleRightPanelStable,
     toggleThreadPanelStable,

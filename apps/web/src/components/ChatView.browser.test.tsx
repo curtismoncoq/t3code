@@ -587,14 +587,15 @@ it("/side sends the draft's attachments and context, and keeps them when it does
     await expect.element(image).not.toBeInTheDocument();
   };
   // The tab opens once the start finished; until then `/side` refuses another side chat.
-  const sideChatTabs = page.getByRole("button", { name: "Side chat", exact: true });
+  const sideChatTabs = () =>
+    document.querySelectorAll("[data-right-panel-tab-list] [data-active-tab]");
   const sentMessage = async (fields: Record<string, unknown>, openTabs: number) => {
     await vi.waitFor(() =>
       expect(dispatchedCommands()).toContainEqual(
         expect.objectContaining({ type: "message.dispatch", ...fields }),
       ),
     );
-    await expect.element(sideChatTabs).toHaveLength(openTabs);
+    await vi.waitFor(() => expect(sideChatTabs()).toHaveLength(openTabs));
   };
 
   await sendImageToSideChat();
@@ -953,9 +954,9 @@ it("opening the right panel keeps the chat on screen", async () => {
   act(() => useRightPanelStore.getState().open(scopeThreadRef(ENVIRONMENT_ID, thread.id), "diff"));
 
   // The chat once rendered forever here, and the app's error screen replaced both.
-  await vi.waitFor(() =>
-    expect(document.querySelector("[data-active-tab='true']")).toHaveTextContent("Diff"),
-  );
+  await expect
+    .element(page.getByRole("button", { name: "Diff", exact: true }))
+    .toHaveAttribute("aria-pressed", "true");
   await expect.element(page.getByTestId("composer-editor")).toBeVisible();
 });
 

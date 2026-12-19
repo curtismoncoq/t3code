@@ -3,10 +3,11 @@ import "~/index.css";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
 import { describe, expect, it, vi } from "vite-plus/test";
+import { useState } from "react";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import { InputGroup, InputGroupAddon, InputGroupInput } from "~/components/ui/input-group";
-import type { RightPanelSurface } from "~/rightPanelStore";
+import type { RightPanelIcon, RightPanelSurface } from "~/rightPanelStore";
 import { act, render } from "../../test/render";
 import { RightPanelTabs, type RightPanelTabsProps } from "./RightPanelTabs";
 import { subscribePreviewAction } from "./preview/previewActionBus";
@@ -181,6 +182,46 @@ describe("add surface launcher", () => {
       expect(onAddFiles).toHaveBeenCalledTimes(1);
     });
     await expect.element(menu).not.toBeInTheDocument();
+  });
+});
+
+describe("icon bar", () => {
+  it("shows only the focused icon's tabs and sends Mod+T to Others", async () => {
+    using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64");
+    const base = panel(DIFF_SURFACE).props as RightPanelTabsProps;
+    function Host() {
+      const [icon, setIcon] = useState<RightPanelIcon>("diff");
+      const active = icon === "others" ? BROWSER_SURFACE : icon === "diff" ? DIFF_SURFACE : null;
+      return (
+        <RightPanelTabs
+          {...base}
+          open
+          keybindings={DEFAULT_RESOLVED_KEYBINDINGS}
+          pullRequestAvailable={false}
+          activeIcon={icon}
+          onSelectIcon={setIcon}
+          activeSurfaceId={active?.id ?? null}
+        />
+      );
+    }
+    await using screen = await render(<Host />);
+    const iconBar = screen.getByRole("group", { name: "Panel views" });
+    const tabs = () =>
+      screen.container.querySelectorAll("[data-right-panel-tab-list] [data-active-tab]");
+
+    await expect
+      .element(iconBar.getByRole("button", { name: "Diff" }))
+      .toHaveAttribute("aria-pressed", "true");
+    expect(tabs()).toHaveLength(0);
+
+    await iconBar.getByRole("button", { name: "Pull request" }).click();
+    await expect.element(screen.getByText("No pull request on this branch yet.")).toBeVisible();
+
+    expect(await pressModT()).toBe(true);
+    await expect.element(page.getByRole("menu")).toBeVisible();
+    await expect.element(page.getByRole("menuitem", { name: /^Terminal/ })).toBeVisible();
+    expect(page.getByRole("menuitem", { name: /^Diff/ }).query()).toBeNull();
+    expect(tabs()).toHaveLength(1);
   });
 });
 

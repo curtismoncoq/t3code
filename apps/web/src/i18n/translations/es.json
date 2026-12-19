@@ -23489,5 +23489,7 @@
   "d03261925b5c6b6d": "Navegador T3",
   "e6fc8d0fd0f82948": "Navegador del sistema",
   "fa7de5b27d4622aa": "Abrir en una pestaña nueva",
-  "60f6cc39d8c1f77b": "Dónde se abren los enlaces del chat y la terminal. En la app, los enlaces se abren junto al chat. Mantén ⌘ o Ctrl al hacer clic para abrir una pestaña en el mismo panel, o Shift para usar tu navegador predeterminado."
+  "60f6cc39d8c1f77b": "Dónde se abren los enlaces del chat y la terminal. En la app, los enlaces se abren junto al chat. Mantén ⌘ o Ctrl al hacer clic para abrir una pestaña en el mismo panel, o Shift para usar tu navegador predeterminado.",
+  "a84d30068d68c49c": "Otros",
+  "ebd5e7a2c7a41e9f": "Vistas del panel"
 }

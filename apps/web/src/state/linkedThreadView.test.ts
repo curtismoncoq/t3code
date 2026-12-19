@@ -62,7 +62,7 @@ describe("useConnectLinkedEnvironment", () => {
       navigations: 0,
       isOpen: false,
     },
-    { choice: "keeps the linked tab selected", navigations: 1, isOpen: true },
+    { choice: "keeps the linked tab selected", navigations: 1, isOpen: false },
   ])(
     "respects the panel when the user $choice during pairing",
     async ({ act, navigations, isOpen }) => {
@@ -95,7 +95,7 @@ describe("useConnectLinkedEnvironment", () => {
       expect(
         selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, ref),
       ).toMatchObject({
-        activeSurfaceId: "diff",
+        activeSurfaceId: isOpen ? "diff" : null,
         isOpen,
       });
     },

@@ -305,7 +305,7 @@ export function RightPanelSurfaceContent(props: {
             visible={visible}
             onDismissSetup={() => {
               props.onCloseSurface(surface);
-              useRightPanelStore.getState().show(threadRef);
+              useRightPanelStore.getState().showIcon(threadRef, "others");
             }}
           />
         </Suspense>

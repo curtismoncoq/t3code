@@ -85,7 +85,12 @@ import { isElectron } from "~/env";
 import type { DesktopPreviewOverlay } from "~/previewStateStore";
 import { linkedThreadTitle } from "~/linkedThreadSurface";
 import { focusedMainBrowserTabId } from "~/mainBrowserTabs";
-import { isPreviewFileSurface, type RightPanelSurface } from "~/rightPanelStore";
+import {
+  isPreviewFileSurface,
+  type RightPanelIcon,
+  rightPanelIconOf,
+  type RightPanelSurface,
+} from "~/rightPanelStore";
 import { cn } from "~/lib/utils";
 import { issueStatePresentation } from "~/components/issue/issuePresentation";
 import { issueEnvironment } from "~/state/issues";
@@ -111,6 +116,13 @@ import {
 } from "~/components/ui/menu";
 import { useBrowserDefaults } from "~/browser/browserDefaults";
 import { ScrollArea } from "~/components/ui/scroll-area";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "~/components/ui/empty";
 import { PanelTabCloseButton } from "~/components/ui/panel-tab-close-button";
 import { faviconUrlForOrigin } from "@t3tools/shared/favicon";
 import { useTheme } from "~/hooks/useTheme";
@@ -124,6 +136,7 @@ import {
 import { useEnvironmentQuery } from "~/state/query";
 import { COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS } from "~/workspaceTitlebar";
 
+import { RIGHT_PANEL_ICONS, RightPanelIconBar } from "./RightPanelIconBar";
 import { PreviewPanelShell, type PreviewPanelMode } from "./preview/PreviewPanelShell";
 import { FaviconImage } from "./preview/PreviewFaviconIcon";
 import { previewBridge } from "./preview/previewBridge";
@@ -157,6 +170,9 @@ export interface RightPanelTabsProps {
   layoutControls?: ReactNode;
   selectionScope?: string | null;
   surfaces: readonly RightPanelSurface[];
+  /** Shows the icon bar with this icon's tabs under it. Absent, every surface is a tab. */
+  activeIcon?: RightPanelIcon;
+  onSelectIcon?: (icon: RightPanelIcon) => void;
   environmentId: EnvironmentId | null;
   activeSurfaceId: string | null;
   pendingSurfaceIds: ReadonlySet<string>;
@@ -262,6 +278,19 @@ const SURFACE_UNAVAILABLE_HINTS = {
   subagents: msg("No subagents in this thread yet."),
   sideChat: msg("Available after the first message."),
 } as const;
+
+const ICON_EMPTY_HINTS = {
+  files: SURFACE_UNAVAILABLE_HINTS.files,
+  diff: SURFACE_UNAVAILABLE_HINTS.diff,
+  "pull-request": SURFACE_UNAVAILABLE_HINTS.pullRequest,
+  "linked-items": SURFACE_UNAVAILABLE_HINTS.pullRequests,
+  "side-chat": SURFACE_UNAVAILABLE_HINTS.sideChat,
+  others: SURFACE_UNAVAILABLE_HINTS.terminal,
+} as const satisfies Record<RightPanelIcon, unknown>;
+
+/** Files, Diff and Pull request open from the icon bar alone, so they have no + menu. */
+const iconOwnsAddMenu = (icon: RightPanelIcon | undefined) =>
+  icon === undefined || icon === "linked-items" || icon === "side-chat" || icon === "others";
 
 type TabContextMenuAction =
   | "open-in-main-view"
@@ -373,8 +402,26 @@ function SurfaceMenuItem(props: {
   return <DisabledReasonTooltip reason={props.disabledReason} trigger={item} />;
 }
 
+function RightPanelIconEmpty(props: { icon: RightPanelIcon; hint: string | null }) {
+  const messages = useMessages();
+  const entry = RIGHT_PANEL_ICONS.find(({ icon }) => icon === props.icon)!;
+  return (
+    <Empty size="compact">
+      <EmptyMedia variant="icon">
+        <entry.Glyph />
+      </EmptyMedia>
+      <EmptyHeader>
+        <EmptyTitle>{messages(entry.label)}</EmptyTitle>
+        <EmptyDescription>{props.hint ?? messages(ICON_EMPTY_HINTS[props.icon])}</EmptyDescription>
+      </EmptyHeader>
+    </Empty>
+  );
+}
+
 function RightPanelEmptyState(props: {
   open: boolean;
+  /** Lists only this icon's surfaces. The letters of the others still open them. */
+  icon?: RightPanelIcon | undefined;
   onAddBrowser: () => void;
   onAddBrowserInProfile: (profileId: string) => void;
   browserProfiles: ReadonlyArray<{ readonly id: string; readonly name: string }>;
@@ -406,6 +453,7 @@ function RightPanelEmptyState(props: {
   const actions = [
     {
       label: msg("Browser"),
+      kind: "preview",
       icon: Globe2,
       shortcut: "B",
       available: props.browserAvailable,
@@ -414,6 +462,7 @@ function RightPanelEmptyState(props: {
     },
     {
       label: msg("Terminal"),
+      kind: "terminal",
       icon: TerminalSquare,
       shortcut: "T",
       available: props.terminalAvailable,
@@ -422,6 +471,7 @@ function RightPanelEmptyState(props: {
     },
     {
       label: msg("Files"),
+      kind: "files",
       icon: Files,
       shortcut: "F",
       available: props.filesAvailable,
@@ -430,6 +480,7 @@ function RightPanelEmptyState(props: {
     },
     {
       label: msg("Diff"),
+      kind: "diff",
       icon: FileDiff,
       shortcut: "D",
       available: props.diffAvailable,
@@ -438,6 +489,7 @@ function RightPanelEmptyState(props: {
     },
     {
       label: msg("Pull request"),
+      kind: "pull-request",
       icon: PullRequestGlyph.pullRequest,
       shortcut: "P",
       available: props.pullRequestAvailable,
@@ -447,6 +499,7 @@ function RightPanelEmptyState(props: {
     },
     {
       label: msg("Linked items"),
+      kind: "pull-requests",
       icon: PullRequestGlyph.link,
       shortcut: "L",
       available: props.pullRequestsAvailable,
@@ -456,6 +509,7 @@ function RightPanelEmptyState(props: {
     },
     {
       label: msg("Device"),
+      kind: "device",
       description: msg("Watch an iOS Simulator or Android Emulator."),
       icon: Smartphone,
       shortcut: "M",
@@ -467,6 +521,7 @@ function RightPanelEmptyState(props: {
       ? [
           {
             label: msg("Subagents"),
+            kind: "subagents" as const,
             description: msg("Watch and open subagents running for this thread."),
             icon: Bot,
             shortcut: "A",
@@ -480,6 +535,7 @@ function RightPanelEmptyState(props: {
       ? [
           {
             label: msg("Side chat"),
+            kind: "thread" as const,
             description: msg("Ask a side question while this thread keeps working."),
             icon: MessagesSquare,
             shortcut: "S",
@@ -494,7 +550,10 @@ function RightPanelEmptyState(props: {
 
   type SurfaceAction = (typeof actions)[number];
 
-  const availableActions = actions.filter((action) => action.available);
+  const visibleActions = actions.filter(
+    (action) => props.icon === undefined || rightPanelIconOf(action) === props.icon,
+  );
+  const availableActions = visibleActions.filter((action) => action.available);
   const highlightIndex =
     availableActions.length === 0 ? -1 : Math.min(highlight, availableActions.length - 1);
 
@@ -502,7 +561,7 @@ function RightPanelEmptyState(props: {
   const view = useOwnerWindow();
   const handleShortcut = useEffectEvent((event: KeyboardEvent) => {
     if (!props.open) return;
-    const action = surfaceShortcutActionForKey(availableActions, event);
+    const action = surfaceShortcutActionForKey(actions, event);
     if (!action) return;
     if (view.document.querySelector(LAUNCHER_SHORTCUT_BLOCKING_LAYERS)) return;
     const target = event.composedPath()[0] ?? event.target;
@@ -563,101 +622,110 @@ function RightPanelEmptyState(props: {
       onKeyDown={handleKeyDown}
       aria-label={gt`Open a surface`}
       data-surface-launcher-keys={
-        props.open ? availableActions.map((action) => action.shortcut).join("") : undefined
+        props.open
+          ? actions.flatMap((action) => (action.available ? [action.shortcut] : [])).join("")
+          : undefined
       }
       className={cn(
         "scrollbar-gutter-both flex min-h-0 flex-1 items-center justify-center overflow-y-auto px-6 outline-none",
         "pb-(--workspace-topbar-height)",
       )}
     >
-      <div className="w-full max-w-xs py-6">
-        <h3 className="mb-3 text-center font-medium text-foreground text-sm">
-          <T>Open a surface</T>
-        </h3>
-        <div className="flex flex-col gap-0.5">
-          {actions.map((action) =>
-            action.available ? (
-              <div
-                key={action.label}
-                className="group relative"
-                onMouseEnter={() => setHighlight(availableActions.indexOf(action))}
-                onMouseLeave={() =>
-                  setHighlight((current) =>
-                    current === availableActions.indexOf(action) ? -1 : current,
-                  )
-                }
-              >
-                <button
-                  type="button"
-                  onPointerEnter={"onPreload" in action ? action.onPreload : undefined}
-                  onFocus={"onPreload" in action ? action.onPreload : undefined}
-                  onClick={action.onClick}
-                  className={cn(
-                    "flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-(--control-radius) px-2.5 text-left text-sm transition-colors group-hover:bg-accent/60",
-                    isHighlighted(action) &&
-                      "bg-accent/60 forced-colors:outline-2 forced-colors:outline-solid forced-colors:-outline-offset-2",
-                  )}
+      {props.icon !== undefined && availableActions.length === 0 ? (
+        <RightPanelIconEmpty
+          icon={props.icon}
+          hint={visibleActions.length === 1 ? visibleActions[0]!.disabledReason : null}
+        />
+      ) : (
+        <div className="w-full max-w-xs py-6">
+          <h3 className="mb-3 text-center font-medium text-foreground text-sm">
+            <T>Open a surface</T>
+          </h3>
+          <div className="flex flex-col gap-0.5">
+            {visibleActions.map((action) =>
+              action.available ? (
+                <div
+                  key={action.label}
+                  className="group relative"
+                  onMouseEnter={() => setHighlight(availableActions.indexOf(action))}
+                  onMouseLeave={() =>
+                    setHighlight((current) =>
+                      current === availableActions.indexOf(action) ? -1 : current,
+                    )
+                  }
                 >
-                  {actionIcon(action, "size-4")}
-                  <span
+                  <button
+                    type="button"
+                    onPointerEnter={"onPreload" in action ? action.onPreload : undefined}
+                    onFocus={"onPreload" in action ? action.onPreload : undefined}
+                    onClick={action.onClick}
                     className={cn(
-                      "min-w-0 flex-1 truncate",
-                      action.label === "Browser" && props.browserProfiles.length > 1 && "pr-7",
+                      "flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-(--control-radius) px-2.5 text-left text-sm transition-colors group-hover:bg-accent/60",
+                      isHighlighted(action) &&
+                        "bg-accent/60 forced-colors:outline-2 forced-colors:outline-solid forced-colors:-outline-offset-2",
                     )}
                   >
-                    {messages(action.label)}
-                  </span>
-                  <Kbd>{action.shortcut}</Kbd>
-                </button>
-                {action.label === "Browser" && props.browserProfiles.length > 1 ? (
-                  <Menu>
-                    <MenuTrigger
-                      render={
-                        <Button
-                          aria-label={gt`Open browser in a profile`}
-                          className="absolute top-1/2 right-8 -translate-y-1/2"
-                          size="icon-xs"
-                          variant="ghost-muted"
-                        />
-                      }
-                    >
-                      <ChevronDown className="size-3.5" />
-                    </MenuTrigger>
-                    <MenuPopup align="end" side="bottom" sideOffset={6} className="max-w-56">
-                      {props.browserProfiles.map((profile) => (
-                        <MenuItem
-                          key={profile.id}
-                          onClick={() => props.onAddBrowserInProfile(profile.id)}
-                        >
-                          <span className="min-w-0 truncate" dir={textDirection(profile.name)}>
-                            {profile.name}
-                          </span>
-                        </MenuItem>
-                      ))}
-                    </MenuPopup>
-                  </Menu>
-                ) : null}
-              </div>
-            ) : (
-              <DisabledReasonTooltip
-                key={action.label}
-                reason={action.disabledReason}
-                trigger={
-                  <div
-                    tabIndex={0}
-                    aria-disabled="true"
-                    className="flex h-8 w-full cursor-default items-center gap-2.5 rounded-(--control-radius) px-2.5 text-left text-sm opacity-50"
-                  >
                     {actionIcon(action, "size-4")}
-                    <span className="min-w-0 flex-1 truncate">{messages(action.label)}</span>
+                    <span
+                      className={cn(
+                        "min-w-0 flex-1 truncate",
+                        action.label === "Browser" && props.browserProfiles.length > 1 && "pr-7",
+                      )}
+                    >
+                      {messages(action.label)}
+                    </span>
                     <Kbd>{action.shortcut}</Kbd>
-                  </div>
-                }
-              />
-            ),
-          )}
+                  </button>
+                  {action.label === "Browser" && props.browserProfiles.length > 1 ? (
+                    <Menu>
+                      <MenuTrigger
+                        render={
+                          <Button
+                            aria-label={gt`Open browser in a profile`}
+                            className="absolute top-1/2 right-8 -translate-y-1/2"
+                            size="icon-xs"
+                            variant="ghost-muted"
+                          />
+                        }
+                      >
+                        <ChevronDown className="size-3.5" />
+                      </MenuTrigger>
+                      <MenuPopup align="end" side="bottom" sideOffset={6} className="max-w-56">
+                        {props.browserProfiles.map((profile) => (
+                          <MenuItem
+                            key={profile.id}
+                            onClick={() => props.onAddBrowserInProfile(profile.id)}
+                          >
+                            <span className="min-w-0 truncate" dir={textDirection(profile.name)}>
+                              {profile.name}
+                            </span>
+                          </MenuItem>
+                        ))}
+                      </MenuPopup>
+                    </Menu>
+                  ) : null}
+                </div>
+              ) : (
+                <DisabledReasonTooltip
+                  key={action.label}
+                  reason={action.disabledReason}
+                  trigger={
+                    <div
+                      tabIndex={0}
+                      aria-disabled="true"
+                      className="flex h-8 w-full cursor-default items-center gap-2.5 rounded-(--control-radius) px-2.5 text-left text-sm opacity-50"
+                    >
+                      {actionIcon(action, "size-4")}
+                      <span className="min-w-0 flex-1 truncate">{messages(action.label)}</span>
+                      <Kbd>{action.shortcut}</Kbd>
+                    </div>
+                  }
+                />
+              ),
+            )}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }
@@ -1308,7 +1376,12 @@ function RightPanelTab(
 export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
   const gt = useGT();
   const messages = useMessages();
-  const focusedSurface = props.surfaces.find((surface) => surface.id === props.activeSurfaceId);
+  const { activeIcon } = props;
+  const surfaces =
+    activeIcon === undefined
+      ? props.surfaces
+      : props.surfaces.filter((surface) => rightPanelIconOf(surface) === activeIcon);
+  const focusedSurface = surfaces.find((surface) => surface.id === props.activeSurfaceId);
   const ownsDesktopTitleBar = isElectron && props.mode === "inline";
   const browserProfiles = useBrowserDefaults().profiles;
   const { resolvedTheme } = useTheme();
@@ -1327,11 +1400,9 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     canScrollRight: false,
   });
   const anchorIndex = selection
-    ? props.surfaces.findIndex((surface) => surface.id === selection.anchorId)
+    ? surfaces.findIndex((surface) => surface.id === selection.anchorId)
     : -1;
-  const endIndex = selection
-    ? props.surfaces.findIndex((surface) => surface.id === selection.endId)
-    : -1;
+  const endIndex = selection ? surfaces.findIndex((surface) => surface.id === selection.endId) : -1;
   const hasSelection =
     selection !== null &&
     props.open !== false &&
@@ -1341,7 +1412,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     endIndex >= 0;
   if (selection !== null && !hasSelection) setSelection(null);
   const selectedSurfaces = hasSelection
-    ? props.surfaces.slice(Math.min(anchorIndex, endIndex), Math.max(anchorIndex, endIndex) + 1)
+    ? surfaces.slice(Math.min(anchorIndex, endIndex), Math.max(anchorIndex, endIndex) + 1)
     : [];
   const selectedIds = selectedSurfaces.map((surface) => surface.id);
   const clearSelection = useStableCallback(() => setSelection(null));
@@ -1385,6 +1456,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
   const addSurfaceActions = [
     {
       label: msg("Browser"),
+      kind: "preview",
       icon: Globe2,
       shortcut: "B",
       available: props.browserAvailable,
@@ -1393,6 +1465,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     },
     {
       label: msg("Terminal"),
+      kind: "terminal",
       icon: TerminalSquare,
       shortcut: "T",
       available: props.terminalAvailable,
@@ -1401,6 +1474,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     },
     {
       label: msg("Files"),
+      kind: "files",
       icon: Files,
       shortcut: "F",
       available: props.filesAvailable,
@@ -1409,6 +1483,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     },
     {
       label: msg("Diff"),
+      kind: "diff",
       icon: FileDiff,
       shortcut: "D",
       available: props.diffAvailable,
@@ -1417,6 +1492,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     },
     {
       label: msg("Pull request"),
+      kind: "pull-request",
       icon: PullRequestGlyph.pullRequest,
       shortcut: "P",
       available: props.pullRequestAvailable,
@@ -1426,6 +1502,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     },
     {
       label: msg("Linked items"),
+      kind: "pull-requests",
       icon: PullRequestGlyph.link,
       shortcut: "L",
       available: props.pullRequestsAvailable,
@@ -1435,6 +1512,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     },
     {
       label: msg("Device"),
+      kind: "device",
       icon: Smartphone,
       shortcut: "M",
       available: props.deviceAvailable,
@@ -1445,6 +1523,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
       ? [
           {
             label: msg("Subagents"),
+            kind: "subagents" as const,
             icon: Bot,
             shortcut: "A",
             available: props.subagentsAvailable === true,
@@ -1457,6 +1536,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
       ? [
           {
             label: msg("Side chat"),
+            kind: "thread" as const,
             icon: MessagesSquare,
             shortcut: "S",
             available: props.sideChatAvailable === true && !props.sideChatDisabledReason,
@@ -1467,7 +1547,12 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
         ]
       : []),
   ] as const;
-  const canAddSurface = addSurfaceActions.some((action) => action.available);
+  const showsAddMenu = iconOwnsAddMenu(activeIcon);
+  const addMenuIcon = showsAddMenu ? activeIcon : "others";
+  const addMenuActions = addSurfaceActions.filter(
+    (action) => addMenuIcon === undefined || rightPanelIconOf(action) === addMenuIcon,
+  );
+  const canAddSurface = addMenuActions.some((action) => action.available);
 
   if ((props.open === false || !canAddSurface) && addSurfaceMenuOpen) setAddSurfaceMenuOpen(false);
 
@@ -1478,6 +1563,10 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
 
   // The panel's own window: a thread pop-out's panel must not take the main window's keys.
   const view = useOwnerWindow();
+  const openAddSurfaceMenu = () => {
+    if (!showsAddMenu) props.onSelectIcon?.("others");
+    setAddSurfaceMenuOpen(true);
+  };
   const addSurfaceMenuBlocked = () =>
     !addSurfaceMenuOpen && view.document.querySelector(LAUNCHER_SHORTCUT_BLOCKING_LAYERS) !== null;
   const onNewSurfaceKeyDown = useEffectEvent((event: KeyboardEvent) => {
@@ -1494,7 +1583,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     event.stopPropagation();
     if (!event.repeat && !addSurfaceMenuOpen) {
       addSurfaceTriggerRef.current?.focus();
-      setAddSurfaceMenuOpen(true);
+      openAddSurfaceMenu();
     }
   });
   // Forwarded from a focused browser page. Focusing the trigger here would let ChatView's
@@ -1504,7 +1593,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     // A main pane's page opens that pane's new tab menu instead.
     const mainPage = focusedMainBrowserTabId(view.document);
     if (mainPage && !props.surfaces.some((surface) => surface.id === "browser:" + mainPage)) return;
-    setAddSurfaceMenuOpen(true);
+    openAddSurfaceMenu();
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes document keydown and the desktop menu action (forwarded from a focused browser page) for the new surface shortcut while the panel is open and can add a surface
   useEffect(() => {
@@ -1535,7 +1624,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     const api = readLocalApi();
     if (!api) return;
 
-    const surfaceIndex = props.surfaces.findIndex((entry) => entry.id === surface.id);
+    const surfaceIndex = surfaces.findIndex((entry) => entry.id === surface.id);
     if (surfaceIndex < 0) return;
 
     const items: ContextMenuItem<TabContextMenuAction>[] = [];
@@ -1579,17 +1668,17 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
       {
         id: "close-others",
         label: gt`Close others`,
-        disabled: props.surfaces.length <= 1,
+        disabled: surfaces.length <= 1,
       },
       {
         id: "close-to-right",
         label: gt`Close to the right`,
-        disabled: surfaceIndex >= props.surfaces.length - 1,
+        disabled: surfaceIndex >= surfaces.length - 1,
       },
       {
         id: "close-all",
         label: gt`Close all`,
-        disabled: props.surfaces.length === 0,
+        disabled: surfaces.length === 0,
       },
     );
 
@@ -1734,10 +1823,230 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     };
   };
 
+  const tabStrip = (
+    <div ref={attachTabStrip} className="flex h-full min-w-0 flex-1 items-center gap-1">
+      <ScrollArea
+        radius="none"
+        hideScrollbars
+        scrollFade
+        className="min-w-0 flex-1"
+        data-drag-region-clipped-no-drag={
+          ownsDesktopTitleBar && tabScrollState.hasOverflow ? "" : undefined
+        }
+        data-right-panel-tab-list
+        onKeyDown={(event) => {
+          if (!hasSelection || event.key !== "Escape" || event.defaultPrevented) return;
+          event.preventDefault();
+          event.stopPropagation();
+          clearSelection();
+        }}
+      >
+        <div className="flex h-full w-max min-w-full items-center gap-1 in-data-dragging-selection:overflow-x-clip">
+          <SortableTabList
+            key={props.selectionScope}
+            surfaces={surfaces}
+            selectedIds={selectedIds}
+            onClearSelection={clearSelection}
+            onMove={props.onMoveSurfaces}
+          >
+            {surfaces.map((surface) => {
+              const previewTabId = previewTabIdOf(surface, props.previewSessions);
+              const favicon = previewFaviconOf(
+                surface,
+                props.previewSessions,
+                props.desktopByTabId,
+              );
+              return (
+                <RightPanelTab
+                  key={surface.id}
+                  surface={surface}
+                  dragDisabled={!props.onMoveSurfaces || renamingDevice === surface.id}
+                  active={surface.id === props.activeSurfaceId}
+                  selected={selectedIds.includes(surface.id)}
+                  tabListRef={tabListRef}
+                  pending={props.pendingSurfaceIds.has(surface.id)}
+                  title={surfaceTitle(
+                    surface,
+                    props.previewSessions,
+                    props.terminalLabelsById,
+                    messages,
+                  )}
+                  audio={tabAudioState(
+                    previewTabId ? (props.desktopByTabId[previewTabId] ?? null) : null,
+                  )}
+                  audioRuntimeTabId={
+                    previewTabId ? (props.previewRuntimeTabId?.(previewTabId) ?? null) : null
+                  }
+                  previewUrl={favicon.url}
+                  previewCapturedUrl={favicon.capturedUrl}
+                  theme={resolvedTheme}
+                  environmentId={props.environmentId}
+                  pullRequestStatusSeed={props.pullRequestStatusSeeds?.[surface.id]}
+                  subagentsStatus={props.subagentsStatus}
+                  renaming={renamingDevice === surface.id}
+                  canRename={props.onRenameDevice !== undefined}
+                  ownsDesktopTitleBar={ownsDesktopTitleBar}
+                  onActivate={onActivateTab}
+                  onKeepFile={onKeepFileTab}
+                  onClose={onCloseTab}
+                  onAuxClick={onTabAuxClick}
+                  onContextMenu={onTabContextMenu}
+                  onStartRename={onStartRenameTab}
+                  onFinishRename={onFinishRenameTab}
+                />
+              );
+            })}
+          </SortableTabList>
+          {props.open !== false && canAddSurface && showsAddMenu ? (
+            <Menu open={addSurfaceMenuOpen} onOpenChange={setAddSurfaceMenuOpen}>
+              <SharedTooltipTrigger
+                render={
+                  <MenuTrigger
+                    ref={addSurfaceTriggerRef}
+                    render={
+                      <Button
+                        aria-label={gt`Add panel surface`}
+                        className="shrink-0"
+                        size="icon-xs"
+                        variant="ghost-muted"
+                      />
+                    }
+                  />
+                }
+                label={
+                  addSurfaceShortcutLabel
+                    ? gt`Add panel surface (${{ shortcut: addSurfaceShortcutLabel }})`
+                    : gt`Add panel surface`
+                }
+                side="bottom"
+                disabled={addSurfaceMenuOpen}
+              >
+                <Plus className="size-3.5" />
+              </SharedTooltipTrigger>
+              <MenuPopup
+                align="start"
+                side="bottom"
+                sideOffset={6}
+                onKeyDownCapture={handleAddSurfaceMenuKeyDown}
+              >
+                {addMenuActions.map((action) => {
+                  const Icon = action.icon;
+                  if (action.label === "Browser" && action.available) {
+                    return (
+                      <MenuSub key={action.label}>
+                        <MenuSubTrigger
+                          className="[&>svg:last-child]:ms-0"
+                          aria-keyshortcuts={action.shortcut}
+                          onClick={(event) => {
+                            const pointerType =
+                              "pointerType" in event.nativeEvent &&
+                              typeof event.nativeEvent.pointerType === "string"
+                                ? event.nativeEvent.pointerType
+                                : undefined;
+                            if (!shouldOpenDefaultBrowserProfileFromMenuClick(pointerType)) return;
+                            setAddSurfaceMenuOpen(false);
+                            action.onClick();
+                          }}
+                        >
+                          <Icon />
+                          {messages(action.label)}
+                          <MenuShortcut>{action.shortcut}</MenuShortcut>
+                        </MenuSubTrigger>
+                        <MenuSubPopup className="max-w-56">
+                          {browserProfiles.map((profile) => (
+                            <MenuItem
+                              key={profile.id}
+                              onClick={() => props.onAddBrowserInProfile(profile.id)}
+                            >
+                              <span className="min-w-0 truncate" dir={textDirection(profile.name)}>
+                                {profile.name}
+                              </span>
+                            </MenuItem>
+                          ))}
+                        </MenuSubPopup>
+                      </MenuSub>
+                    );
+                  }
+                  return (
+                    <SurfaceMenuItem
+                      key={action.label}
+                      available={action.available}
+                      disabledReason={action.disabledReason}
+                      shortcut={action.shortcut}
+                      {...("onPreload" in action ? { onPreload: action.onPreload } : {})}
+                      onClick={action.onClick}
+                    >
+                      <Icon />
+                      {messages(action.label)}
+                    </SurfaceMenuItem>
+                  );
+                })}
+              </MenuPopup>
+            </Menu>
+          ) : null}
+        </div>
+      </ScrollArea>
+      {tabScrollState.hasOverflow ? (
+        <div
+          className="flex shrink-0 items-center gap-0.5 [-webkit-app-region:no-drag]"
+          role="group"
+          aria-label={gt`Scroll panel tabs`}
+        >
+          <SharedTooltipTrigger
+            render={
+              <span className="inline-flex">
+                <Button
+                  aria-label={gt`Scroll tabs left`}
+                  disabled={!tabScrollState.canScrollLeft}
+                  onClick={() => scrollTabs(-1)}
+                  size="icon-xs"
+                  variant="ghost"
+                >
+                  <ChevronLeft />
+                </Button>
+              </span>
+            }
+            label={
+              <>
+                <T>Scroll tabs left</T>
+              </>
+            }
+          />
+          <SharedTooltipTrigger
+            render={
+              <span className="inline-flex">
+                <Button
+                  aria-label={gt`Scroll tabs right`}
+                  disabled={!tabScrollState.canScrollRight}
+                  onClick={() => scrollTabs(1)}
+                  size="icon-xs"
+                  variant="ghost"
+                >
+                  <ChevronRight />
+                </Button>
+              </span>
+            }
+            label={
+              <>
+                <T>Scroll tabs right</T>
+              </>
+            }
+          />
+        </div>
+      ) : null}
+    </div>
+  );
+  // A fixed icon has tabs only while it holds more than its own view.
+  const showsTabStrip =
+    showsAddMenu || surfaces.length > 1 || surfaces.some((surface) => surface.kind === "file");
+  const showsEmptyState =
+    props.activeSurfaceId === null ||
+    (activeIcon !== undefined && focusedSurface?.kind === "files" && !props.filesAvailable);
+
   return (
     <PreviewPanelShell
       workspaceArea
-      workspaceFocusKey={`panel:${props.environmentId}:${props.activeSurfaceId ?? "empty"}`}
+      workspaceFocusKey={`panel:${props.environmentId}:${props.activeSurfaceId ?? activeIcon ?? "empty"}`}
       workspaceLabel={
         focusedSurface
           ? gt`Workspace panel: ${{
@@ -1779,221 +2088,18 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
         )}
         data-right-panel-tabbar
       >
-        <div ref={attachTabStrip} className="flex h-full min-w-0 flex-1 items-center gap-1">
-          <ScrollArea
-            radius="none"
-            hideScrollbars
-            scrollFade
-            className="min-w-0 flex-1"
-            data-drag-region-clipped-no-drag={
-              ownsDesktopTitleBar && tabScrollState.hasOverflow ? "" : undefined
-            }
-            data-right-panel-tab-list
-            onKeyDown={(event) => {
-              if (!hasSelection || event.key !== "Escape" || event.defaultPrevented) return;
-              event.preventDefault();
-              event.stopPropagation();
-              clearSelection();
-            }}
-          >
-            <div className="flex h-full w-max min-w-full items-center gap-1 in-data-dragging-selection:overflow-x-clip">
-              <SortableTabList
-                key={props.selectionScope}
-                surfaces={props.surfaces}
-                selectedIds={selectedIds}
-                onClearSelection={clearSelection}
-                onMove={props.onMoveSurfaces}
-              >
-                {props.surfaces.map((surface) => {
-                  const previewTabId = previewTabIdOf(surface, props.previewSessions);
-                  const favicon = previewFaviconOf(
-                    surface,
-                    props.previewSessions,
-                    props.desktopByTabId,
-                  );
-                  return (
-                    <RightPanelTab
-                      key={surface.id}
-                      surface={surface}
-                      dragDisabled={!props.onMoveSurfaces || renamingDevice === surface.id}
-                      active={surface.id === props.activeSurfaceId}
-                      selected={selectedIds.includes(surface.id)}
-                      tabListRef={tabListRef}
-                      pending={props.pendingSurfaceIds.has(surface.id)}
-                      title={surfaceTitle(
-                        surface,
-                        props.previewSessions,
-                        props.terminalLabelsById,
-                        messages,
-                      )}
-                      audio={tabAudioState(
-                        previewTabId ? (props.desktopByTabId[previewTabId] ?? null) : null,
-                      )}
-                      audioRuntimeTabId={
-                        previewTabId ? (props.previewRuntimeTabId?.(previewTabId) ?? null) : null
-                      }
-                      previewUrl={favicon.url}
-                      previewCapturedUrl={favicon.capturedUrl}
-                      theme={resolvedTheme}
-                      environmentId={props.environmentId}
-                      pullRequestStatusSeed={props.pullRequestStatusSeeds?.[surface.id]}
-                      subagentsStatus={props.subagentsStatus}
-                      renaming={renamingDevice === surface.id}
-                      canRename={props.onRenameDevice !== undefined}
-                      ownsDesktopTitleBar={ownsDesktopTitleBar}
-                      onActivate={onActivateTab}
-                      onKeepFile={onKeepFileTab}
-                      onClose={onCloseTab}
-                      onAuxClick={onTabAuxClick}
-                      onContextMenu={onTabContextMenu}
-                      onStartRename={onStartRenameTab}
-                      onFinishRename={onFinishRenameTab}
-                    />
-                  );
-                })}
-              </SortableTabList>
-              {props.open !== false && canAddSurface ? (
-                <Menu open={addSurfaceMenuOpen} onOpenChange={setAddSurfaceMenuOpen}>
-                  <SharedTooltipTrigger
-                    render={
-                      <MenuTrigger
-                        ref={addSurfaceTriggerRef}
-                        render={
-                          <Button
-                            aria-label={gt`Add panel surface`}
-                            className="shrink-0"
-                            size="icon-xs"
-                            variant="ghost-muted"
-                          />
-                        }
-                      />
-                    }
-                    label={
-                      addSurfaceShortcutLabel
-                        ? gt`Add panel surface (${{ shortcut: addSurfaceShortcutLabel }})`
-                        : gt`Add panel surface`
-                    }
-                    side="bottom"
-                    disabled={addSurfaceMenuOpen}
-                  >
-                    <Plus className="size-3.5" />
-                  </SharedTooltipTrigger>
-                  <MenuPopup
-                    align="start"
-                    side="bottom"
-                    sideOffset={6}
-                    onKeyDownCapture={handleAddSurfaceMenuKeyDown}
-                  >
-                    {addSurfaceActions.map((action) => {
-                      const Icon = action.icon;
-                      if (action.label === "Browser" && action.available) {
-                        return (
-                          <MenuSub key={action.label}>
-                            <MenuSubTrigger
-                              className="[&>svg:last-child]:ms-0"
-                              aria-keyshortcuts={action.shortcut}
-                              onClick={(event) => {
-                                const pointerType =
-                                  "pointerType" in event.nativeEvent &&
-                                  typeof event.nativeEvent.pointerType === "string"
-                                    ? event.nativeEvent.pointerType
-                                    : undefined;
-                                if (!shouldOpenDefaultBrowserProfileFromMenuClick(pointerType))
-                                  return;
-                                setAddSurfaceMenuOpen(false);
-                                action.onClick();
-                              }}
-                            >
-                              <Icon />
-                              {messages(action.label)}
-                              <MenuShortcut>{action.shortcut}</MenuShortcut>
-                            </MenuSubTrigger>
-                            <MenuSubPopup className="max-w-56">
-                              {browserProfiles.map((profile) => (
-                                <MenuItem
-                                  key={profile.id}
-                                  onClick={() => props.onAddBrowserInProfile(profile.id)}
-                                >
-                                  <span
-                                    className="min-w-0 truncate"
-                                    dir={textDirection(profile.name)}
-                                  >
-                                    {profile.name}
-                                  </span>
-                                </MenuItem>
-                              ))}
-                            </MenuSubPopup>
-                          </MenuSub>
-                        );
-                      }
-                      return (
-                        <SurfaceMenuItem
-                          key={action.label}
-                          available={action.available}
-                          disabledReason={action.disabledReason}
-                          shortcut={action.shortcut}
-                          {...("onPreload" in action ? { onPreload: action.onPreload } : {})}
-                          onClick={action.onClick}
-                        >
-                          <Icon />
-                          {messages(action.label)}
-                        </SurfaceMenuItem>
-                      );
-                    })}
-                  </MenuPopup>
-                </Menu>
-              ) : null}
+        {activeIcon === undefined ? (
+          tabStrip
+        ) : (
+          <ScrollArea radius="none" hideScrollbars scrollFade className="min-w-0 flex-1">
+            <div className="flex h-full w-max items-center">
+              <RightPanelIconBar
+                activeIcon={activeIcon}
+                onSelect={(icon) => props.onSelectIcon?.(icon)}
+              />
             </div>
           </ScrollArea>
-          {tabScrollState.hasOverflow ? (
-            <div
-              className="flex shrink-0 items-center gap-0.5 [-webkit-app-region:no-drag]"
-              role="group"
-              aria-label={gt`Scroll panel tabs`}
-            >
-              <SharedTooltipTrigger
-                render={
-                  <span className="inline-flex">
-                    <Button
-                      aria-label={gt`Scroll tabs left`}
-                      disabled={!tabScrollState.canScrollLeft}
-                      onClick={() => scrollTabs(-1)}
-                      size="icon-xs"
-                      variant="ghost"
-                    >
-                      <ChevronLeft />
-                    </Button>
-                  </span>
-                }
-                label={
-                  <>
-                    <T>Scroll tabs left</T>
-                  </>
-                }
-              />
-              <SharedTooltipTrigger
-                render={
-                  <span className="inline-flex">
-                    <Button
-                      aria-label={gt`Scroll tabs right`}
-                      disabled={!tabScrollState.canScrollRight}
-                      onClick={() => scrollTabs(1)}
-                      size="icon-xs"
-                      variant="ghost"
-                    >
-                      <ChevronRight />
-                    </Button>
-                  </span>
-                }
-                label={
-                  <>
-                    <T>Scroll tabs right</T>
-                  </>
-                }
-              />
-            </div>
-          ) : null}
-        </div>
+        )}
         {props.layoutControls}
         {ownsDesktopTitleBar && !props.layoutControls ? (
           <span aria-hidden className="hidden w-24 shrink-0 wco:block" />
@@ -2005,9 +2111,13 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
           />
         ) : null}
       </div>
+      {activeIcon !== undefined && showsTabStrip ? (
+        <div className="flex h-9 shrink-0 items-center border-border border-b px-2">{tabStrip}</div>
+      ) : null}
       <div className="flex min-h-0 flex-1 flex-col" data-right-panel-surface-content>
-        {props.activeSurfaceId === null ? (
+        {showsEmptyState ? (
           <RightPanelEmptyState
+            icon={activeIcon}
             open={props.open ?? true}
             onAddBrowser={props.onAddBrowser}
             onAddBrowserInProfile={props.onAddBrowserInProfile}
