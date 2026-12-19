@@ -318,8 +318,7 @@ interface RightPanelStoreState {
   activateTerminal: (ref: ScopedThreadRef, surfaceId: string, terminalId: string) => void;
   closeTerminal: (ref: ScopedThreadRef, surfaceId: string, terminalId: string) => void;
   activateSurface: (ref: ScopedThreadRef, surfaceId: string) => void;
-  /** Focuses an icon on the tab it last showed, or on its empty state when it has none. */
-  /** Shows an icon's last surface, or with `empty` none of them. */
+  /** Focuses an icon on the tab it last showed, or on its empty state with `empty` or no tab. */
   showIcon: (ref: ScopedThreadRef, icon: RightPanelIcon, empty?: boolean) => void;
   /** Shows the thread's linked items as a list, keeping the ones open as tabs. */
   showLinkedItems: (ref: ScopedThreadRef) => void;

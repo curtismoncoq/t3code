@@ -48,6 +48,7 @@ import {
   type VcsRef,
 } from "@t3tools/contracts";
 import {
+  legacyThreadPullRequestKey,
   threadPullRequestKeysEqual,
   visibleThreadPullRequests,
 } from "@t3tools/client-runtime/thread-pull-requests";
@@ -197,7 +198,7 @@ export function pullRequestPanelContext(
     readonly projectId: string | null;
     readonly pullRequests?: ReadonlyArray<ThreadPullRequestLink> | undefined;
     readonly linkedPullRequest?: LegacyLinkedPullRequest | null | undefined;
-    readonly branchPullRequest?: LegacyLinkedPullRequest | null | undefined;
+    readonly branchPullRequest?: ThreadLinkedPullRequest | null | undefined;
   },
   surface: {
     readonly projectId: string;
@@ -208,16 +209,15 @@ export function pullRequestPanelContext(
 ): "page" | "thread" {
   if (thread.projectId !== surface.projectId) return "page";
   const repository = surface.repository.toLowerCase();
-  const isSurface = (pullRequest: LegacyLinkedPullRequest | null | undefined) =>
-    pullRequest?.repository.toLowerCase() === repository && pullRequest.number === surface.number;
-  if (isSurface(thread.branchPullRequest)) return "thread";
   const links = visibleThreadPullRequests(thread.pullRequests ?? []);
   if (links.length > 0) {
     const target =
       surface.host === undefined
         ? null
         : { host: surface.host, repository: surface.repository, number: surface.number };
-    return links.some((link) =>
+    const branch = thread.branchPullRequest;
+    const own = branch ? [...links, legacyThreadPullRequestKey(branch)] : links;
+    return own.some((link) =>
       target !== null
         ? threadPullRequestKeysEqual(link, target)
         : link.number === surface.number && link.repository.toLowerCase() === repository,
@@ -225,7 +225,12 @@ export function pullRequestPanelContext(
       ? "thread"
       : "page";
   }
-  return isSurface(thread.linkedPullRequest) ? "thread" : "page";
+  const legacy = thread.linkedPullRequest ?? thread.branchPullRequest ?? null;
+  return legacy !== null &&
+    legacy.repository.toLowerCase() === repository &&
+    legacy.number === surface.number
+    ? "thread"
+    : "page";
 }
 
 export function pullRequestHandoffLabels(inThisThread: boolean, resolve: MessageResolver = m) {

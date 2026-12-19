@@ -1678,6 +1678,9 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
 
   if ((props.open === false || !canAddSurface || addsSideChat) && addSurfaceMenuOpen)
     setAddSurfaceMenuOpen(false);
+  // A shortcut closes the whole menu without the submenu reporting it.
+  if (!addSurfaceMenuOpen && workflowRunsMenu.open)
+    setWorkflowRunsMenu({ open: false, takesFocus: false });
 
   // The panel is open whenever this button shows, so the label resolves the binding as open.
   const addSurfaceShortcutLabel = shortcutLabelForCommand(props.keybindings, "rightPanel.new", {

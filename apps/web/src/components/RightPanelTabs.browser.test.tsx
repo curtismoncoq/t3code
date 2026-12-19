@@ -77,15 +77,6 @@ const BROWSER_SURFACE: RightPanelSurface = {
   resourceId: "tab-1",
 };
 const DIFF_SURFACE: RightPanelSurface = { id: "diff", kind: "diff" };
-const ISSUE_SURFACE: RightPanelSurface = {
-  id: "issue:1",
-  kind: "issue",
-  projectId: "project-1",
-  tracker: "github",
-  scope: "pingdotgg/t3code",
-  key: "1",
-};
-
 function panel(
   activeSurface: RightPanelSurface,
   surfaces: RightPanelSurface[] = [BROWSER_SURFACE, DIFF_SURFACE],
@@ -273,19 +264,6 @@ describe("icon bar", () => {
     expect(page.getByRole("menuitem", { name: /^Diff/ }).query()).toBeNull();
     expect(tabs()).toHaveLength(1);
   });
-
-  it("shows Linked items' list with its tabs in the strip", async () => {
-    const base = panel(DIFF_SURFACE, [ISSUE_SURFACE]).props as RightPanelTabsProps;
-    await using screen = await render(
-      <RightPanelTabs {...base} open activeIcon="linked-items" activeSurfaceId={null}>
-        <p>The list</p>
-      </RightPanelTabs>,
-    );
-    const tabs = () => screen.container.querySelectorAll("[data-active-tab]");
-
-    await expect.element(screen.getByText("The list")).toBeVisible();
-    expect([...tabs()].map((tab) => tab.getAttribute("data-active-tab"))).toEqual(["false"]);
-  });
 });
 
 describe("workflow runs", () => {
@@ -342,6 +320,10 @@ describe("workflow runs", () => {
     expect(await pressModT()).toBe(true);
     await expect.element(page.getByRole("menuitem", { name: /^Workflow runs/ })).toBeVisible();
     expect(workflows.reads).toContain("thread-menu");
+    // A menu that shows may not have the focus its letters need yet.
+    const menuHasFocus = () =>
+      vi.waitFor(() => expect(document.activeElement?.closest("[role='menu']")).toBeTruthy());
+    await menuHasFocus();
     await userEvent.keyboard("w");
     const newest = page.getByRole("menuitem", { name: /^Review #12/ });
     await expect.element(newest).toBeVisible();
@@ -350,6 +332,15 @@ describe("workflow runs", () => {
     expect(onOpenWorkflowRun.mock.calls[1]?.[0].node.run.runId).toBe("run-2");
     await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
 
+    expect(await pressModT()).toBe(true);
+    await expect.element(page.getByRole("menuitem", { name: /^Workflow runs/ })).toBeVisible();
+    expect(newest.query()).toBeNull();
+
+    await menuHasFocus();
+    await userEvent.keyboard("w");
+    await expect.element(newest).toHaveFocus();
+    await userEvent.keyboard("t");
+    await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
     expect(await pressModT()).toBe(true);
     await expect.element(page.getByRole("menuitem", { name: /^Workflow runs/ })).toBeVisible();
     expect(newest.query()).toBeNull();

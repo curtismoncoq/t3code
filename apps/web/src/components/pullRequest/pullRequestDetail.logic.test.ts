@@ -826,10 +826,17 @@ describe("pull request panel context beside a thread", () => {
   it("is the thread's for its branch's pull request, whatever else the thread links", () => {
     const thread = {
       ...stackThread,
-      branchPullRequest: { repository: "pingdotgg/t3code", number: 30 },
+      branchPullRequest: {
+        projectId: ProjectId.make("proj-a"),
+        repository: "pingdotgg/t3code",
+        number: 30,
+        url: "https://github.com/pingdotgg/t3code/pull/30",
+      },
     };
     expect(pullRequestPanelContext(thread, surface(30))).toBe("thread");
-    expect(pullRequestPanelContext(thread, surface(31))).toBe("page");
+    expect(pullRequestPanelContext(thread, surface(30, { host: "source.tanstack.com" }))).toBe(
+      "page",
+    );
   });
 });
 
