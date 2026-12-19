@@ -277,7 +277,7 @@ export function RightPanelSurfaceContent(props: {
           surface={surface}
           parentPanel={props.sideChatParentPanel}
           onClose={() => onCloseSurface(surface)}
-          onBackToSubagents={props.onBackToSubagents}
+          onBackToSubagents={surface.role === "linked" ? undefined : props.onBackToSubagents}
           onOpenInMainView={
             props.onOpenInMainView ? () => props.onOpenInMainView?.(surface) : undefined
           }

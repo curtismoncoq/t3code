@@ -91,8 +91,8 @@ export type RightPanelSurface =
       url?: string;
     }
   /**
-   * A thread of the panel's environment shown beside it: a side chat or a subagent. The opener says
-   * which, since the shell can omit an idle subagent.
+   * A thread of the panel's environment shown beside it. The opener says as what, since the shell can
+   * omit an idle subagent.
    */
   | ThreadSurface
   /** A linked environment's thread, read through `viaEnvironmentId`; it has no thread here. */
@@ -118,7 +118,7 @@ export type RightPanelIcon =
 
 /** The icon bar entry a surface is shown under. */
 export function rightPanelIconOf(
-  surface: Pick<RightPanelSurface, "kind"> & Pick<ThreadSurface, "subagent"> & { own?: true },
+  surface: Pick<RightPanelSurface, "kind"> & Pick<ThreadSurface, "role"> & { own?: true },
 ): RightPanelIcon {
   switch (surface.kind) {
     case "files":
@@ -132,7 +132,8 @@ export function rightPanelIconOf(
     case "linked-thread":
       return "linked-items";
     case "thread":
-      return surface.subagent ? "others" : "side-chat";
+      if (surface.role === "linked") return "linked-items";
+      return surface.role === "subagent" ? "others" : "side-chat";
     case "preview":
     case "terminal":
     case "device":
@@ -142,18 +143,22 @@ export function rightPanelIconOf(
   }
 }
 
+/** What a thread's tab shows it as; `linked` shares an issue or pull request with the panel's. */
+export type ThreadTabRole = "side-chat" | "subagent" | "linked";
+
 export type ThreadSurface = {
   id: `thread:${string}`;
   kind: "thread";
   threadId: ThreadId;
-  subagent?: true;
+  /** A side chat when unset. */
+  role?: ThreadTabRole;
 };
 
-const threadSurface = (threadId: ThreadId, subagent = false): ThreadSurface => ({
+const threadSurface = (threadId: ThreadId, role?: ThreadTabRole): ThreadSurface => ({
   id: `thread:${threadId}`,
   kind: "thread",
   threadId,
-  ...(subagent ? { subagent: true } : {}),
+  ...(role === undefined ? {} : { role }),
 });
 
 /**
@@ -242,7 +247,7 @@ interface RightPanelStoreState {
     >,
   ) => void;
   /** Opens a side chat or subagent of `ref`'s environment as a tab; `ref` itself has no tab. */
-  openThread: (ref: ScopedThreadRef, threadId: ThreadId, subagent?: boolean) => void;
+  openThread: (ref: ScopedThreadRef, threadId: ThreadId, role?: ThreadTabRole) => void;
   openLinkedThread: (ref: ScopedThreadRef, target: LinkedThreadTarget) => void;
   /** Records the title the linked environment gave, so the tab and a reopened one show it. */
   setLinkedThreadTitle: (ref: ScopedThreadRef, surfaceId: string, title: string) => void;
@@ -1008,12 +1013,12 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
             );
           }),
         ),
-      openThread: (ref, threadId, subagent) =>
+      openThread: (ref, threadId, role) =>
         set((state) =>
           rightPanelHostRef(ref).threadId === threadId
             ? state
             : userAction(state, scopedThreadKey(ref), (current) =>
-                upsertSurface(current, threadSurface(threadId, subagent)),
+                upsertSurface(current, threadSurface(threadId, role)),
               ),
         ),
       openLinkedThread: (ref, target) =>

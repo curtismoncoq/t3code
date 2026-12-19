@@ -373,7 +373,7 @@ describe("rightPanelStore", () => {
       selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA);
     store.openThread(refA, ThreadId.make("side"));
     store.open(refA, "subagents");
-    store.openThread(refA, ThreadId.make("agent"), true);
+    store.openThread(refA, ThreadId.make("agent"), "subagent");
     expect(panel()).toMatchObject({ activeIcon: "others", activeSurfaceId: "thread:agent" });
     store.closeSurface(refA, "thread:agent");
     expect(panel()).toMatchObject({ isOpen: true, activeSurfaceId: "subagents" });

@@ -808,7 +808,10 @@ export function ThreadRelationshipsPanel(props: {
   const openSideThreadRow = (threadId: ThreadId, intent: SideThreadOpenIntent) => {
     openSideThread({
       threadRef: scopeThreadRef(props.environmentId, threadId),
-      subagent: sideThreadKindOf(graph.nodes.get(threadId)?.thread) !== "side-chat",
+      role:
+        sideThreadKindOf(graph.nodes.get(threadId)?.thread) === "side-chat"
+          ? "side-chat"
+          : "subagent",
       panelRef: ref,
       intent,
       navigate: (threadRef) =>

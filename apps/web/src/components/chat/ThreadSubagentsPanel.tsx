@@ -933,7 +933,7 @@ function EnabledThreadSubagentsPanel({ threadRef }: { readonly threadRef: Scoped
           openSideThread: (targetThreadId, intent) => {
             const target = openSideThread({
               threadRef: scopeThreadRef(environmentId, targetThreadId),
-              subagent: true,
+              role: "subagent",
               panelRef: threadRef,
               intent,
               navigate: (ref) =>

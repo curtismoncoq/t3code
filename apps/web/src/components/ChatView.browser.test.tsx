@@ -1090,7 +1090,8 @@ it("lists the thread's linked items and returns to them from an issue opened as 
   await icon.click();
   await expect.element(issues.getByRole("link")).toBeVisible();
   // Once, though it shares both pull requests, and without the thread itself.
-  await expect.element(threads.getByRole("link")).toHaveTextContent("Widen the sidebar");
+  const linkedThread = threads.getByRole("button");
+  await expect.element(linkedThread).toHaveTextContent("Widen the sidebar");
   expect(tabs()).toHaveLength(0);
 
   await issues.getByRole("link").click();
@@ -1107,6 +1108,16 @@ it("lists the thread's linked items and returns to them from an issue opened as 
   await tab.getByRole("button", { name: "Close ENG-7" }).click();
   await expect.element(issues).toBeVisible();
   expect(tabs()).toHaveLength(0);
+
+  await linkedThread.click();
+  await expect.element(page.getByTestId("side-thread-pane")).toBeVisible();
+  await expect.element(icon).toHaveAttribute("aria-pressed", "true");
+  expect(page.getByRole("button", { name: "Back to subagents" }).query()).toBeNull();
+  await page
+    .elementLocator(tabs()[0]!)
+    .getByRole("button", { name: "Close Widen the sidebar" })
+    .click();
+  await expect.element(issues).toBeVisible();
 });
 
 it("leaves a deleted thread's link when the environment has no other threads", async () => {

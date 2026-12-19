@@ -127,7 +127,7 @@ export function SubagentPaneHeader(props: {
 }
 
 /**
- * A side chat or a subagent as a tab: the thread's own chat, which decides its bottom, the
+ * A side chat, subagent or linked thread as a tab: the thread's own chat, which decides its bottom, the
  * composer or the read-only bar, as it does on the main screen.
  */
 export default function SideThreadPane(props: {
@@ -192,7 +192,7 @@ export default function SideThreadPane(props: {
       ? scopeThreadRef(parentRef.environmentId, ownerParentId)
       : parentRef;
   const ownerParentProjection = useQuietThreadProjection(ownerParentRef)?.projection;
-  // A tab opens for side chats and subagents only, so an unloaded one is still one of them.
+  // A linked thread shows as a subagent does; only a side chat has controls of its own.
   const kind = sideThreadKindOf(threadMeta) ?? "subagent";
   const isSideChat = kind === "side-chat";
   const canOperate = useEnvironmentScope(parentRef.environmentId, AuthOrchestrationOperateScope);
@@ -335,7 +335,9 @@ export default function SideThreadPane(props: {
     thread === null
       ? isSideChat
         ? gt`Side chat`
-        : gt`Subagent`
+        : surface.role === "linked"
+          ? gt`Thread`
+          : gt`Subagent`
       : isSideChat
         ? thread.title
         : formatSubagentDisplayTitle(thread.title);

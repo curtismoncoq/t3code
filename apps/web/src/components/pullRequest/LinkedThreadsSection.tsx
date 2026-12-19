@@ -12,11 +12,13 @@ import type {
   ThreadIssueLink,
   ThreadPullRequestLink,
 } from "@t3tools/contracts";
-import { Link } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { Atom } from "effect/reactivity";
 import { T, useGT } from "gt-react";
 import { MessageSquareIcon } from "lucide-react";
 
+import { useSideThreadTrigger } from "~/hooks/useSideThreadTrigger";
+import { openSideThread } from "~/lib/sideChatPane";
 import { cn } from "~/lib/utils";
 import {
   useAnyEnvironmentHiding,
@@ -64,10 +66,7 @@ const linkedThreadsAtom = Atom.family((key: string) => {
   });
 });
 
-/**
- * The other threads linked to this thread's issues and pull requests. They are threads of the same
- * environment, which the panel has no tab for, so each opens in the main view.
- */
+/** The other threads linked to this thread's issues and pull requests. */
 export function LinkedThreadsSection({
   threadRef,
   issues,
@@ -80,6 +79,8 @@ export function LinkedThreadsSection({
   references: ReadonlyMap<ThreadPullRequestLink, PullRequestRef | null>;
 }) {
   const gt = useGT();
+  const navigate = useNavigate();
+  const trigger = useSideThreadTrigger();
   const { environmentId } = threadRef;
   const listsIssueThreads =
     useServerConfigs().get(environmentId)?.environment.capabilities.issueLinkedThreads === true;
@@ -117,13 +118,25 @@ export function LinkedThreadsSection({
       {threads.map((thread) => {
         const title = thread.title || gt`Untitled thread`;
         return (
-          <Link
+          <button
             key={thread.id}
-            to="/$environmentId/$threadId"
-            params={buildThreadRouteParams(scopeThreadRef(environmentId, thread.id))}
+            type="button"
+            {...trigger((intent) =>
+              openSideThread({
+                threadRef: scopeThreadRef(environmentId, thread.id),
+                role: "linked",
+                panelRef: threadRef,
+                intent,
+                navigate: (ref) =>
+                  void navigate({
+                    to: "/$environmentId/$threadId",
+                    params: buildThreadRouteParams(ref),
+                  }),
+              }),
+            )}
             className={cn(
               PULL_REQUEST_ROW_CLASS,
-              "px-2 hover:bg-accent/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+              "cursor-pointer px-2 text-left hover:bg-accent/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
             )}
           >
             <MessageSquareIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
@@ -135,7 +148,7 @@ export function LinkedThreadsSection({
                 {thread.archivedAt === null ? gt`Settled` : gt`Archived`}
               </span>
             ) : null}
-          </Link>
+          </button>
         );
       })}
     </section>
