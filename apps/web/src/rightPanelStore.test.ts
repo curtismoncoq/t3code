@@ -380,6 +380,13 @@ describe("rightPanelStore", () => {
     expect(panel()).toMatchObject({ isOpen: true, activeSurfaceId: "subagents" });
     store.showIcon(refA, "side-chat");
     expect(panel().activeSurfaceId).toBe("thread:side");
+
+    // Opened again as another kind of tab, it moves to that icon. A citation names no kind.
+    store.openThread(refA, ThreadId.make("agent"), "subagent");
+    store.openThread(refA, ThreadId.make("agent"), "linked");
+    expect(panel()).toMatchObject({ activeIcon: "linked-items", activeSurfaceId: "thread:agent" });
+    store.openThread(refA, ThreadId.make("agent"));
+    expect(panel().activeIcon).toBe("linked-items");
   });
 
   // regression: a Source PR in a GitHub checkout opened as a GitHub PR "not found"
@@ -907,6 +914,10 @@ describe("rightPanelStore", () => {
     expect(
       state().surfaces.map((surface) => surface.kind === "pull-request" && surface.number),
     ).toEqual([42, 43]);
+
+    store.open(refA, "diff");
+    store.showIcon(refA, "pull-request", true);
+    expect(state()).toMatchObject({ activeIcon: "pull-request", activeSurfaceId: null });
   });
 
   it("opens workflow runs as tabs of Others beside the panel's other tabs", () => {

@@ -13,6 +13,7 @@ import {
   type ScopedThreadRef,
   type PreviewSessionSnapshot,
   type ServerSettings,
+  type ThreadLinkedPullRequest,
 } from "@t3tools/contracts";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { sideThreadComposer, sideThreadKindOf } from "@t3tools/client-runtime/side-thread";
@@ -34,6 +35,7 @@ import {
   rightPanelIconSurface,
   type RightPanelSurface,
   useRightPanelStore,
+  withoutConversationSurfaces,
   withPullRequestUrlHost,
 } from "../../rightPanelStore";
 import { requestWorkspaceContentFocus, requestWorkspaceFocus } from "../../lib/workspaceFocus";
@@ -50,7 +52,6 @@ import {
   panelSurfaceMiniPlayerSource,
 } from "../preview/agentOpenedPreviews";
 import { getClientSettings } from "../../hooks/useSettings";
-import type { threadPullRequestPanelTarget } from "../pullRequest/pullRequestDetail.logic";
 import { readLoadedDeviceState } from "../../state/device";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { openDeviceSetupDialog } from "./ChatOverlayHosts";
@@ -64,7 +65,8 @@ interface RightPanelActionsInput {
   readonly activeRightPanelSurface: RightPanelSurface | null;
   readonly activePreviewState: ThreadPreviewState;
   readonly serverSettings: ServerSettings | null;
-  readonly pullRequestPanelTarget: ReturnType<typeof threadPullRequestPanelTarget> | null;
+  /** The pull request of the thread's branch. Linked ones belong to Linked items. */
+  readonly pullRequestPanelTarget: ThreadLinkedPullRequest | null;
   readonly threadPanelPresentation: ThreadPanelPresentation;
   readonly isServerThread: boolean;
   /** A side chat pane; the main view already answers preview bus actions. */
@@ -307,7 +309,8 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
   const selectPanelIcon = (icon: RightPanelIcon) => {
     if (!activeThreadRef) return;
     const store = useRightPanelStore.getState();
-    const panel = selectThreadRightPanelState(store.byThreadKey, activeThreadRef);
+    const stored = selectThreadRightPanelState(store.byThreadKey, activeThreadRef);
+    const panel = view === window ? stored : withoutConversationSurfaces(stored);
     const surface = rightPanelIconSurface(panel, icon);
     // From an open file, Files leads back to the tree.
     if (icon === "files" && activeProject && (!surface || panel.activeIcon === "files"))
@@ -317,9 +320,11 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     // From an open linked item, Linked items leads back to the list.
     if (icon === "linked-items" && panel.activeIcon === "linked-items")
       return addPullRequestsSurface();
-    if (surface) return activateRightPanelSurface(surface);
+    // The branch may have had a pull request earlier, and its surface is kept.
+    const outdated = icon === "pull-request" && pullRequestPanelTarget === null;
+    if (surface && !outdated) return activateRightPanelSurface(surface);
     if (icon === "diff" && diffAvailable) return addDiffSurface();
-    store.showIcon(activeThreadRef, icon);
+    store.showIcon(activeThreadRef, icon, true);
   };
   const selectPanelIconStable = useStableCallback(selectPanelIcon);
   const toggleRightPanel = () => {

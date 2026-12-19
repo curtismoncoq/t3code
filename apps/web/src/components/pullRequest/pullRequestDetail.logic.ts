@@ -48,7 +48,6 @@ import {
   type VcsRef,
 } from "@t3tools/contracts";
 import {
-  resolveThreadCurrentPullRequestLink,
   threadPullRequestKeysEqual,
   visibleThreadPullRequests,
 } from "@t3tools/client-runtime/thread-pull-requests";
@@ -209,6 +208,9 @@ export function pullRequestPanelContext(
 ): "page" | "thread" {
   if (thread.projectId !== surface.projectId) return "page";
   const repository = surface.repository.toLowerCase();
+  const isSurface = (pullRequest: LegacyLinkedPullRequest | null | undefined) =>
+    pullRequest?.repository.toLowerCase() === repository && pullRequest.number === surface.number;
+  if (isSurface(thread.branchPullRequest)) return "thread";
   const links = visibleThreadPullRequests(thread.pullRequests ?? []);
   if (links.length > 0) {
     const target =
@@ -223,31 +225,7 @@ export function pullRequestPanelContext(
       ? "thread"
       : "page";
   }
-  const legacy = thread.linkedPullRequest ?? thread.branchPullRequest ?? null;
-  return legacy !== null &&
-    legacy.repository.toLowerCase() === repository &&
-    legacy.number === surface.number
-    ? "thread"
-    : "page";
-}
-
-export function threadPullRequestPanelTarget(thread: {
-  readonly projectId: string;
-  readonly pullRequests?: ReadonlyArray<ThreadPullRequestLink> | undefined;
-  readonly linkedPullRequest?: ThreadLinkedPullRequest | null | undefined;
-  readonly branchPullRequest?: ThreadLinkedPullRequest | null | undefined;
-}) {
-  const current = resolveThreadCurrentPullRequestLink(thread.pullRequests ?? []);
-  if (current !== null) {
-    return {
-      projectId: thread.projectId,
-      host: current.host,
-      repository: current.repository,
-      number: current.number,
-      url: current.url,
-    };
-  }
-  return thread.linkedPullRequest ?? thread.branchPullRequest ?? null;
+  return isSurface(thread.linkedPullRequest) ? "thread" : "page";
 }
 
 export function pullRequestHandoffLabels(inThisThread: boolean, resolve: MessageResolver = m) {

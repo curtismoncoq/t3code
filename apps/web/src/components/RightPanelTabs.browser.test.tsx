@@ -274,67 +274,17 @@ describe("icon bar", () => {
     expect(tabs()).toHaveLength(1);
   });
 
-  it("starts a side chat from its + without a menu, or says why it cannot", async () => {
-    using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64");
-    const onAddSideChat = vi.fn();
-    const sideChatPanel = (disabledReason: string | null) => (
-      <RightPanelTabs
-        {...(panel(DIFF_SURFACE).props as RightPanelTabsProps)}
-        open
-        keybindings={DEFAULT_RESOLVED_KEYBINDINGS}
-        activeIcon="side-chat"
-        activeSurfaceId={null}
-        onAddSideChat={disabledReason === null ? onAddSideChat : undefined}
-        sideChatAvailable={disabledReason === null}
-        sideChatDisabledReason={disabledReason}
-      />
-    );
-    const reason = "Subagent threads cannot start side chats.";
-    await using screen = await render(sideChatPanel(reason));
-    const add = screen.getByRole("button", { name: "New side chat", exact: true });
-    await expect.element(add).toHaveAttribute("aria-disabled", "true");
-    await expect.element(page.getByText(reason)).toBeVisible();
-    await userEvent.hover(add);
-    // The empty state and the tooltip.
-    await vi.waitFor(() => expect(page.getByText(reason).all()).toHaveLength(2));
-
-    await screen.rerender(sideChatPanel(null));
-    await expect.element(add).not.toHaveAttribute("aria-disabled");
-    expect(onAddSideChat).not.toHaveBeenCalled();
-    await add.click();
-    expect(onAddSideChat).toHaveBeenCalledTimes(1);
-    expect(await pressModT()).toBe(true);
-    expect(onAddSideChat).toHaveBeenCalledTimes(2);
-    expect(page.getByRole("menu").query()).toBeNull();
-  });
-
-  it("shows Linked items' list with its tabs in the strip, and L opens it from a launcher", async () => {
-    const onAddPullRequests = vi.fn();
+  it("shows Linked items' list with its tabs in the strip", async () => {
     const base = panel(DIFF_SURFACE, [ISSUE_SURFACE]).props as RightPanelTabsProps;
-    const list = (
+    await using screen = await render(
       <RightPanelTabs {...base} open activeIcon="linked-items" activeSurfaceId={null}>
         <p>The list</p>
-      </RightPanelTabs>
+      </RightPanelTabs>,
     );
-    await using screen = await render(list);
     const tabs = () => screen.container.querySelectorAll("[data-active-tab]");
 
     await expect.element(screen.getByText("The list")).toBeVisible();
     expect([...tabs()].map((tab) => tab.getAttribute("data-active-tab"))).toEqual(["false"]);
-
-    await screen.rerender(
-      <RightPanelTabs
-        {...base}
-        open
-        activeIcon="others"
-        activeSurfaceId={null}
-        onAddPullRequests={onAddPullRequests}
-      />,
-    );
-    await expect.element(screen.getByText("Open a surface")).toBeVisible();
-    expect(screen.getByRole("button", { name: "Linked items L" }).query()).toBeNull();
-    await userEvent.keyboard("l");
-    expect(onAddPullRequests).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -403,26 +353,6 @@ describe("workflow runs", () => {
     expect(await pressModT()).toBe(true);
     await expect.element(page.getByRole("menuitem", { name: /^Workflow runs/ })).toBeVisible();
     expect(newest.query()).toBeNull();
-  });
-
-  it("says why it is disabled when the thread has no runs", async () => {
-    workflows.runs = [];
-    const onOpenWorkflowRun = vi.fn();
-    await using screen = await render(
-      <RightPanelTabs
-        {...(panel(BROWSER_SURFACE, []).props as RightPanelTabsProps)}
-        open
-        activeIcon="others"
-        activeSurfaceId={null}
-        workflowRuns={about("thread-none")}
-        onOpenWorkflowRun={onOpenWorkflowRun}
-      />,
-    );
-    const entry = screen.getByText("Workflow runs");
-    await expect.element(entry).toBeVisible();
-    expect(entry.element().closest("[aria-disabled='true']")).not.toBeNull();
-    await entry.hover();
-    await expect.element(page.getByText("This thread has no workflow runs yet.")).toBeVisible();
   });
 });
 

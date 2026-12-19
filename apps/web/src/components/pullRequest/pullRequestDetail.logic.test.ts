@@ -33,7 +33,6 @@ import {
   pullRequestConversationItems,
   appendHandoff,
   pullRequestPanelContext,
-  threadPullRequestPanelTarget,
   visibleBody,
   latestPullRequestReviewOutcomes,
   mergePullRequestThreadComments,
@@ -824,44 +823,13 @@ describe("pull request panel context beside a thread", () => {
     );
   });
 
-  describe("the Pull request entry's target", () => {
-    const legacy = (number: number) => ({
-      projectId: ProjectId.make("proj-a"),
-      repository: "pingdotgg/t3code",
-      number,
-      url: `https://github.com/pingdotgg/t3code/pull/${number}`,
-    });
-
-    it("opens a linked pull request the legacy field never named, ahead of the branch PR", () => {
-      expect(
-        threadPullRequestPanelTarget({
-          projectId: "proj-a",
-          pullRequests: [link(15046, { source: "agent" })],
-          linkedPullRequest: null,
-          branchPullRequest: legacy(30),
-        }),
-      ).toEqual({ ...legacy(15046), host: "github.com" });
-    });
-
-    // regression: a Source PR in a GitHub checkout opened as a GitHub PR "not found"
-    it("names the linked pull request's host even when the legacy field names the same one", () => {
-      const url = "https://source.tanstack.com/@pingdotgg/t3code/pull/49038";
-      expect(
-        threadPullRequestPanelTarget({
-          projectId: "proj-a",
-          pullRequests: [link(49038, { host: "source.tanstack.com", url })],
-          linkedPullRequest: { ...legacy(49038), url },
-        }),
-      ).toEqual({ ...legacy(49038), url, host: "source.tanstack.com" });
-    });
-
-    // regression: #15061 Pull request panel entry ignored the branch PR
-    it("falls back to the branch pull request when the thread holds no link", () => {
-      expect(
-        threadPullRequestPanelTarget({ projectId: "proj-a", branchPullRequest: legacy(3) }),
-      ).toEqual(legacy(3));
-      expect(threadPullRequestPanelTarget({ projectId: "proj-a", pullRequests: [] })).toBeNull();
-    });
+  it("is the thread's for its branch's pull request, whatever else the thread links", () => {
+    const thread = {
+      ...stackThread,
+      branchPullRequest: { repository: "pingdotgg/t3code", number: 30 },
+    };
+    expect(pullRequestPanelContext(thread, surface(30))).toBe("thread");
+    expect(pullRequestPanelContext(thread, surface(31))).toBe("page");
   });
 });
 

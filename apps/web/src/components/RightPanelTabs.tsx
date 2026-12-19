@@ -670,6 +670,22 @@ function RightPanelEmptyState(props: {
   const isHighlighted = (action: SurfaceAction) =>
     highlightIndex !== -1 && availableActions[highlightIndex] === action;
 
+  const highlightOnHover = (action: SurfaceAction) => {
+    const index = availableActions.indexOf(action);
+    return {
+      onMouseEnter: () => setHighlight(index),
+      onMouseLeave: () => setHighlight((current) => (current === index ? -1 : current)),
+    };
+  };
+
+  const rowClassName = (action: SurfaceAction, hoverClassName: string) =>
+    cn(
+      "flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-(--control-radius) px-2.5 text-left text-sm transition-colors",
+      hoverClassName,
+      isHighlighted(action) &&
+        "bg-accent/60 forced-colors:outline-2 forced-colors:outline-solid forced-colors:-outline-offset-2",
+    );
+
   const actionIcon = (action: SurfaceAction, iconClassName = "size-4") => {
     const Icon = action.icon;
     return (
@@ -721,17 +737,11 @@ function RightPanelEmptyState(props: {
                     render={
                       <button
                         type="button"
-                        className={cn(
-                          "flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-(--control-radius) px-2.5 text-left text-sm transition-colors hover:bg-accent/60 data-popup-open:bg-accent/60",
-                          isHighlighted(action) &&
-                            "bg-accent/60 forced-colors:outline-2 forced-colors:outline-solid forced-colors:-outline-offset-2",
+                        className={rowClassName(
+                          action,
+                          "hover:bg-accent/60 data-popup-open:bg-accent/60",
                         )}
-                        onMouseEnter={() => setHighlight(availableActions.indexOf(action))}
-                        onMouseLeave={() =>
-                          setHighlight((current) =>
-                            current === availableActions.indexOf(action) ? -1 : current,
-                          )
-                        }
+                        {...highlightOnHover(action)}
                       />
                     }
                   >
@@ -747,26 +757,13 @@ function RightPanelEmptyState(props: {
                   </MenuPopup>
                 </Menu>
               ) : action.available ? (
-                <div
-                  key={action.label}
-                  className="group relative"
-                  onMouseEnter={() => setHighlight(availableActions.indexOf(action))}
-                  onMouseLeave={() =>
-                    setHighlight((current) =>
-                      current === availableActions.indexOf(action) ? -1 : current,
-                    )
-                  }
-                >
+                <div key={action.label} className="group relative" {...highlightOnHover(action)}>
                   <button
                     type="button"
                     onPointerEnter={"onPreload" in action ? action.onPreload : undefined}
                     onFocus={"onPreload" in action ? action.onPreload : undefined}
                     onClick={action.onClick}
-                    className={cn(
-                      "flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-(--control-radius) px-2.5 text-left text-sm transition-colors group-hover:bg-accent/60",
-                      isHighlighted(action) &&
-                        "bg-accent/60 forced-colors:outline-2 forced-colors:outline-solid forced-colors:-outline-offset-2",
-                    )}
+                    className={rowClassName(action, "group-hover:bg-accent/60")}
                   >
                     {actionIcon(action, "size-4")}
                     <span

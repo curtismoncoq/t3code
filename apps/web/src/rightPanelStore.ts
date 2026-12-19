@@ -319,7 +319,8 @@ interface RightPanelStoreState {
   closeTerminal: (ref: ScopedThreadRef, surfaceId: string, terminalId: string) => void;
   activateSurface: (ref: ScopedThreadRef, surfaceId: string) => void;
   /** Focuses an icon on the tab it last showed, or on its empty state when it has none. */
-  showIcon: (ref: ScopedThreadRef, icon: RightPanelIcon) => void;
+  /** Shows an icon's last surface, or with `empty` none of them. */
+  showIcon: (ref: ScopedThreadRef, icon: RightPanelIcon, empty?: boolean) => void;
   /** Shows the thread's linked items as a list, keeping the ones open as tabs. */
   showLinkedItems: (ref: ScopedThreadRef) => void;
   /** Agent-driven activation. Not a user action, so it does not move keyboard focus. */
@@ -1040,9 +1041,17 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
         set((state) =>
           rightPanelHostRef(ref).threadId === threadId
             ? state
-            : userAction(state, scopedThreadKey(ref), (current) =>
-                upsertSurface(current, threadSurface(threadId, role)),
-              ),
+            : userAction(state, scopedThreadKey(ref), (current) => {
+                const surface = threadSurface(threadId, role);
+                const next = upsertSurface(current, surface);
+                if (role === undefined) return next;
+                return {
+                  ...next,
+                  surfaces: next.surfaces.map((entry) =>
+                    entry.id === surface.id ? surface : entry,
+                  ),
+                };
+              }),
         ),
       openLinkedThread: (ref, target) =>
         set((state) =>
@@ -1347,13 +1356,13 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
         set((state) =>
           userAction(state, scopedThreadKey(ref), (current) => activated(current, surfaceId)),
         ),
-      showIcon: (ref, icon) =>
+      showIcon: (ref, icon, empty = false) =>
         set((state) =>
           userAction(state, scopedThreadKey(ref), (current) => ({
             ...current,
             isOpen: true,
             activeIcon: icon,
-            activeSurfaceId: rightPanelIconSurface(current, icon)?.id ?? null,
+            activeSurfaceId: empty ? null : (rightPanelIconSurface(current, icon)?.id ?? null),
           })),
         ),
       showLinkedItems: (ref) =>
