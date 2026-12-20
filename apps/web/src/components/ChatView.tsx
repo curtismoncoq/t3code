@@ -374,7 +374,7 @@ import { ProviderSubagentBar } from "./chat/ProviderSubagentBar";
 import { getTriggerDisplayModelName } from "./chat/providerIconUtils";
 import { resolveScrollToEndClearance } from "./composerFooterLayout";
 import { useNowAfter } from "../hooks/useDeadline";
-import { workspaceKey, workspaceSection } from "../threadWorkspace";
+import { useWorkspaceOwner, workspaceKey, workspaceSection } from "../threadWorkspace";
 import { NewTabMenu } from "./chat/NewTabMenu";
 import { threadGroupName } from "@t3tools/client-runtime/state/thread-groups";
 import { randomUUID } from "../lib/utils";
@@ -1304,7 +1304,7 @@ export default function ChatView(props: ChatViewProps) {
   const browserAvailable = isPreviewSupportedInRuntime() || activeEnvironmentServerBrowser;
   const activeThreadShell = serverThread;
   const draftSource = useQuietThreadShell(isServerThread ? null : (draftThread?.tabSource ?? null));
-  const tabSource = activeThreadShell ?? draftSource;
+  const tabSource = useWorkspaceOwner(activeThreadShell ?? draftSource);
   const sectionNow = useNowAfter(Date.parse(tabSource?.snoozedUntil ?? "") || null);
   const tabSection = tabSource
     ? workspaceSection(tabSource, new Date(sectionNow).toISOString())

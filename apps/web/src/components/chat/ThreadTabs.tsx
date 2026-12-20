@@ -33,7 +33,6 @@ import { isMacPlatform } from "@t3tools/shared/keybindings";
 import { readEnvironmentScope } from "~/state/session";
 import { ThreadPaneContext } from "./threadPaneContext";
 import { TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR } from "./composerFocusRedirect";
-import { useAtomValue } from "@effect/atom-react";
 import { useNavigate } from "@tanstack/react-router";
 import { useProject } from "~/state/entities";
 import { ProjectFavicon } from "../ProjectFavicon";
@@ -61,18 +60,16 @@ import {
 import { cn } from "~/lib/utils";
 import { useEnvironmentProviders } from "~/state/environments";
 import {
-  groupMembers,
   workspaceTabs,
   revealTab,
   useTabLayout,
   threadShellKey,
-  workspaceSection,
-  workspaceKey,
+  useThreadWorkspace,
 } from "~/threadWorkspace";
 import { buildThreadRouteParams } from "~/threadRoutes";
 import type { ThreadShell } from "~/types";
 import { useUiStateStore } from "~/uiStateStore";
-import { resolveThreadLastVisitedAt, useSnoozeWakeClock } from "../Sidebar.logic";
+import { resolveThreadLastVisitedAt } from "../Sidebar.logic";
 import { resolveThreadStatusPresentation, TopStatusIcon } from "../sidebar/SidebarThreadRow";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { PanelTabCloseButton } from "../ui/panel-tab-close-button";
@@ -296,11 +293,7 @@ export function ThreadTabs({
   const navigate = useNavigate();
   const pane = use(ThreadPaneContext);
   const source = draftSource ?? thread;
-  const groupId = source.group?.id;
-  const members = useAtomValue(groupMembers(groupId));
-  const now = new Date(useSnoozeWakeClock(members)).toISOString();
-  const section = workspaceSection(source, now);
-  const workspace = workspaceKey(groupId, section) ?? threadShellKey(source);
+  const { workspace, grouped, section, threads } = useThreadWorkspace(source);
   const [layout, setLayout] = useTabLayout(workspace);
   const terminals = useMainTerminals((state) => state.tabs);
   const browsers = useMainBrowsers((state) => state.tabs);
@@ -309,10 +302,7 @@ export function ThreadTabs({
   const current = pane?.browser?.key ?? pane?.terminal?.key ?? threadShellKey(thread);
   const strip = useRef<HTMLDivElement>(null);
   const [editing, setEditing] = useState<string | null>(null);
-  const candidates = members.filter((member) => workspaceSection(member, now) === section);
-  if (!candidates.some((member) => threadShellKey(member) === threadShellKey(source)))
-    candidates.push(source);
-  if (draftSource) candidates.push(thread);
+  const candidates = draftSource ? [...threads, thread] : threads;
   const allTabs = workspaceTabs(candidates, layout, current, terminals, browsers);
   const showProject =
     pane?.split ||
@@ -627,7 +617,7 @@ export function ThreadTabs({
 
   return (
     <>
-      {groupId && section !== "active" && (
+      {grouped && section !== "active" && (
         <span className="mr-2 shrink-0 text-xs text-muted-foreground">
           {section === "settled"
             ? gt({ context: "sidebar section" })`Settled`

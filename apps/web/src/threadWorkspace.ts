@@ -1,7 +1,9 @@
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { arrayElementsEqual } from "@t3tools/client-runtime/state/entities";
 import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
+import { useAtomValue } from "@effect/atom-react";
 import * as Schema from "effect/Schema";
+import { useSnoozeWakeClock } from "./components/Sidebar.logic";
 import {
   readLocalStorageValue,
   useLocalStorage,
@@ -15,17 +17,104 @@ import type { MainBrowser } from "./mainBrowserTabs";
 import type { MainTerminal } from "./mainTerminalTabs";
 import type { ThreadShell } from "./types";
 
-export const groupMembers = Atom.family((groupId: string | undefined) =>
+/** The thread whose tabs `thread` joins when it has no group of its own, if it is a subagent. */
+function parentThreadKey(thread: ThreadShell) {
+  const { parentThreadId, relationshipToParent, sideChat } = thread.lineage;
+  if (thread.group || sideChat) return null;
+  if (relationshipToParent === "subagent" && parentThreadId !== null)
+    return scopedThreadKey(scopeThreadRef(thread.environmentId, parentThreadId));
+  return thread.delegatedFrom ? scopedThreadKey(thread.delegatedFrom) : null;
+}
+
+/** The thread whose workspace `thread` shows in: itself, or the one that started a subagent. */
+export function resolveWorkspaceOwner(
+  thread: ThreadShell,
+  threads: ReadonlyMap<string, ThreadShell>,
+) {
+  const seen = new Set<string>();
+  let owner = thread;
+  for (let key = parentThreadKey(owner); key && !seen.has(key); key = parentThreadKey(owner)) {
+    seen.add(key);
+    const parent = threads.get(key);
+    if (!parent || parent.archivedAt !== null) break;
+    owner = parent;
+  }
+  return owner;
+}
+
+export function resolveWorkspaceMembers(
+  owner: ThreadShell,
+  threads: ReadonlyMap<string, ThreadShell>,
+) {
+  return [...threads.values()]
+    .filter((thread) => {
+      if (thread.archivedAt !== null) return false;
+      const other = resolveWorkspaceOwner(thread, threads);
+      return owner.group ? other.group?.id === owner.group.id : other === owner;
+    })
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
+const threadsByKey = Atom.make(
+  (get): ReadonlyMap<string, ThreadShell> =>
+    new Map(
+      get(environmentThreadShells.quietThreadShellsAtom).map((thread) => [
+        threadShellKey(thread),
+        thread,
+      ]),
+    ),
+);
+
+const workspaceOwner = Atom.family((key: string | null) =>
+  Atom.make((get) => {
+    const threads = get(threadsByKey);
+    const thread = key === null ? undefined : threads.get(key);
+    return thread ? resolveWorkspaceOwner(thread, threads) : null;
+  }),
+);
+
+const workspaceMembers = Atom.family((key: string) =>
   Atom.withEquality(
     Atom.make((get): readonly ThreadShell[] => {
-      if (!groupId) return [];
-      return get(environmentThreadShells.quietThreadShellsAtom)
-        .filter((thread) => thread.group?.id === groupId && thread.archivedAt === null)
-        .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+      const owner = get(workspaceOwner(key));
+      return owner ? resolveWorkspaceMembers(owner, get(threadsByKey)) : [];
     }),
     arrayElementsEqual,
   ),
 );
+
+export function useWorkspaceOwner<T extends ThreadShell | null>(thread: T) {
+  return useAtomValue(workspaceOwner(thread && threadShellKey(thread))) ?? thread;
+}
+
+/** The workspace `source` shows in, with the threads that get a tab there. */
+export function useThreadWorkspace(source: ThreadShell) {
+  const members = useAtomValue(workspaceMembers(threadShellKey(source)));
+  const now = new Date(useSnoozeWakeClock(members)).toISOString();
+  const owner = useWorkspaceOwner(source) ?? source;
+  const section = workspaceSection(owner, now);
+  return {
+    workspace: workspaceKey(owner.group?.id, section) ?? threadShellKey(owner),
+    grouped: !!owner.group,
+    section,
+    threads: workspaceThreads(source, members, section, now),
+  };
+}
+
+export function workspaceThreads(
+  source: ThreadShell,
+  members: readonly ThreadShell[],
+  section: ReturnType<typeof workspaceSection>,
+  now: string,
+) {
+  // A thread's own subagents leave its tabs once they settle; a group keeps a settled section.
+  const threads = members.filter(
+    (member) => workspaceSection(member, now) === section && (section === "active" || member.group),
+  );
+  if (!threads.some((member) => threadShellKey(member) === threadShellKey(source)))
+    threads.push(source);
+  return threads;
+}
 
 const TabLayout = Schema.Struct({
   order: Schema.Array(Schema.String),
@@ -133,8 +222,8 @@ export function activeTabNeighbors(thread: ThreadShell, now: string) {
   const current = threadShellKey(thread);
   const tabs = workspaceTabs(
     appAtomRegistry
-      .get(groupMembers(id))
-      .filter((member) => workspaceSection(member, now) === "active"),
+      .get(workspaceMembers(threadShellKey(thread)))
+      .filter((member) => member.group && workspaceSection(member, now) === "active"),
     layout,
     current,
     {},

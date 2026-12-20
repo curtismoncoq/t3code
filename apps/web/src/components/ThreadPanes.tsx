@@ -1,5 +1,4 @@
 import { ArrowLeftRightIcon, ArrowUpDownIcon } from "lucide-react";
-import { useAtomValue } from "@effect/atom-react";
 import { useMainBrowsers, placeMainBrowser, requestBrowserUrlFocus } from "~/mainBrowserTabs";
 import { setActivePreviewTab } from "~/previewStateStore";
 import { useMainTerminals } from "~/mainTerminalTabs";
@@ -33,16 +32,8 @@ import {
 } from "~/paneLayout";
 import { useThreadPopoutStore } from "~/threadPopoutStore";
 import { buildThreadRouteParams } from "~/threadRoutes";
-import {
-  groupMembers,
-  workspaceTabs,
-  threadShellKey,
-  useTabLayout,
-  workspaceSection,
-  workspaceKey,
-} from "~/threadWorkspace";
+import { workspaceTabs, threadShellKey, useTabLayout, useThreadWorkspace } from "~/threadWorkspace";
 import type { ThreadShell } from "~/types";
-import { useSnoozeWakeClock } from "./Sidebar.logic";
 import ChatView from "./ChatView";
 import { BackgroundThreadContext } from "./chat/backgroundThread";
 import { ThreadPaneContext, type TabDrop } from "./chat/threadPaneContext";
@@ -144,19 +135,9 @@ export function ThreadPanes({
   children: ReactNode;
   draftKey?: string | undefined;
 }) {
-  const members = useAtomValue(groupMembers(source.group?.id));
-  const now = new Date(useSnoozeWakeClock(members)).toISOString();
-  const section = workspaceSection(source, now);
-  const workspace = workspaceKey(source.group?.id, section) ?? threadShellKey(source);
+  const { workspace, threads } = useThreadWorkspace(source);
   return (
-    <PaneGroup
-      workspace={workspace}
-      source={source}
-      draftKey={draftKey}
-      members={members}
-      now={now}
-      section={section}
-    >
+    <PaneGroup workspace={workspace} source={source} draftKey={draftKey} threads={threads}>
       {children}
     </PaneGroup>
   );
@@ -166,17 +147,13 @@ function PaneGroup({
   workspace,
   source,
   draftKey,
-  members,
-  section,
-  now,
+  threads,
   children,
 }: {
   workspace: string;
   source: ThreadShell;
   draftKey: string | undefined;
-  members: readonly ThreadShell[];
-  section: ReturnType<typeof workspaceSection>;
-  now: string;
+  threads: readonly ThreadShell[];
   children: ReactNode;
 }) {
   const navigate = useNavigate();
@@ -202,12 +179,10 @@ function PaneGroup({
     routeTab && (terminals[routeTab] ?? browsers[routeTab])?.owner === owner
       ? routeTab
       : (launchTab ?? owner);
-  const candidates = members.filter(
-    (member) =>
-      workspaceSection(member, now) === section &&
-      !popouts.some((item) => item.key === threadShellKey(member)),
-  );
-  if (!candidates.some((member) => threadShellKey(member) === sourceKey)) candidates.push(source);
+  const candidates = threads.filter((member) => {
+    const key = threadShellKey(member);
+    return key === sourceKey || !popouts.some((item) => item.key === key);
+  });
   const visible = workspaceTabs(candidates, layout, current, terminals, browsers).map(
     (item) => item.key,
   );
