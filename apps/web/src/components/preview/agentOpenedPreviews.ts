@@ -43,7 +43,10 @@ import { readEnvironmentSupportsServerBrowser } from "../../state/entities";
 import { environmentSummaries } from "../../state/presentation";
 import { environmentServerConfigsAtom } from "../../state/server";
 
-/** An agent reveal adds a background tab without navigating away from the focused pane. */
+/**
+ * Shows what an agent revealed without moving focus: an unread cue on the page's main or panel tab,
+ * and a float for a side chat's.
+ */
 export function revealServerTabs(
   threadRef: ScopedThreadRef,
   sessions: ReadonlyArray<PreviewSessionSnapshot>,
@@ -61,11 +64,8 @@ export function revealServerTabs(
         .open(hostRef, browserMiniPlayerSource(session.tabId, threadRef.threadId));
       continue;
     }
-    const panel = useRightPanelStore.getState().byThreadKey[scopedThreadKey(threadRef)];
-    const surface = panel?.surfaces.find(
-      (surface) => surface.kind === "preview" && surface.resourceId === session.tabId,
-    );
-    if (!surface || !panel?.isOpen) placeMainBrowser(threadRef, session.tabId, true);
+    if (mainBrowserFor(threadRef, session.tabId)) placeMainBrowser(threadRef, session.tabId, true);
+    else useRightPanelStore.getState().markBrowserUnread(threadRef, session.tabId);
   }
 }
 
@@ -209,7 +209,6 @@ function followThread(threadKey: string, threadRef: ScopedThreadRef): () => void
   return appAtomRegistry.subscribe(atom, (next) => {
     const before = previous;
     previous = next;
-    // Claim revealed tabs before panel reconciliation sees them.
     const revealed = freshlyRevealedServerTabs(before, next);
     if (revealed.length > 0) {
       revealServerTabs(threadRef, revealed, {

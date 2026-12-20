@@ -72,10 +72,17 @@ describe("closedViewStore", () => {
           {},
           { kind: "browser" },
           { kind: "browser", snapshot: null },
+          // The list became Linked items' own view, so there is no tab to reopen.
+          {
+            id: "list",
+            kind: "panel-tab",
+            threadRef: refA,
+            surface: { id: "pull-requests", kind: "pull-requests" },
+          },
           ...useClosedViewStore.getState().entries,
         ] as ClosedViewEntry[],
       },
-      version: 0,
+      version: 3,
     });
     await useClosedViewStore.persist.rehydrate();
     expect(useClosedViewStore.persist.hasHydrated()).toBe(true);

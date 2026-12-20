@@ -100,8 +100,8 @@ describe("focusTerminal", () => {
       useRightPanelStore.getState().byThreadKey,
       ref,
     ).activeSurfaceId!;
-    panel.open(ref, "diff");
-    const diffSurfaceId = selectThreadRightPanelState(
+    panel.open(ref, "subagents");
+    const subagentsSurfaceId = selectThreadRightPanelState(
       useRightPanelStore.getState().byThreadKey,
       ref,
     ).activeSurfaceId!;
@@ -109,17 +109,17 @@ describe("focusTerminal", () => {
     const unregister = registerTerminalFocusTarget({ threadRef: ref, terminalId: "a", focus });
 
     panel.activateSurface(ref, terminalSurfaceId);
-    panel.closeSurface(ref, diffSurfaceId);
+    panel.closeSurface(ref, subagentsSurfaceId);
     focusPanelTerminalAfterClose(ref, terminalSurfaceId);
     expect(focus).not.toHaveBeenCalled();
 
-    panel.open(ref, "diff");
-    const reopenedDiffId = selectThreadRightPanelState(
+    panel.open(ref, "subagents");
+    const reopenedSubagentsId = selectThreadRightPanelState(
       useRightPanelStore.getState().byThreadKey,
       ref,
     ).activeSurfaceId!;
-    panel.closeSurface(ref, reopenedDiffId);
-    focusPanelTerminalAfterClose(ref, reopenedDiffId);
+    panel.closeSurface(ref, reopenedSubagentsId);
+    focusPanelTerminalAfterClose(ref, reopenedSubagentsId);
     expect(focus).toHaveBeenCalledTimes(1);
     unregister();
   });

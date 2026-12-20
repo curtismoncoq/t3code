@@ -1,10 +1,12 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
+  IssueTrackerKind,
   ORCHESTRATION_V2_WS_METHODS,
   ThreadId,
   WS_METHODS,
   type OrchestrationV2ThreadLaunchInput,
+  type WorkflowRun,
 } from "@t3tools/contracts";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import type * as Context from "effect/Context";
@@ -34,6 +36,7 @@ import {
   rejectPendingCommand,
   threadWithHistory,
   type FakeDriver,
+  type FakeThread,
 } from "../../test/fakeEnvironment";
 import { act, render, stubGlobal } from "../../test/render";
 
@@ -587,14 +590,15 @@ it("/side sends the draft's attachments and context, and keeps them when it does
     await expect.element(image).not.toBeInTheDocument();
   };
   // The tab opens once the start finished; until then `/side` refuses another side chat.
-  const sideChatTabs = page.getByRole("button", { name: "Side chat", exact: true });
+  const sideChatTabs = () =>
+    document.querySelectorAll("[data-right-panel-tab-list] [data-active-tab]");
   const sentMessage = async (fields: Record<string, unknown>, openTabs: number) => {
     await vi.waitFor(() =>
       expect(dispatchedCommands()).toContainEqual(
         expect.objectContaining({ type: "message.dispatch", ...fields }),
       ),
     );
-    await expect.element(sideChatTabs).toHaveLength(openTabs);
+    await vi.waitFor(() => expect(sideChatTabs()).toHaveLength(openTabs));
   };
 
   await sendImageToSideChat();
@@ -953,10 +957,252 @@ it("opening the right panel keeps the chat on screen", async () => {
   act(() => useRightPanelStore.getState().open(scopeThreadRef(ENVIRONMENT_ID, thread.id), "diff"));
 
   // The chat once rendered forever here, and the app's error screen replaced both.
-  await vi.waitFor(() =>
-    expect(document.querySelector("[data-active-tab='true']")).toHaveTextContent("Diff"),
-  );
+  await expect
+    .element(page.getByRole("button", { name: "Diff", exact: true }))
+    .toHaveAttribute("aria-pressed", "true");
   await expect.element(page.getByTestId("composer-editor")).toBeVisible();
+});
+
+it("starts, adds and deletes side chats under their panel icon", async () => {
+  const thread = threadWithHistory("side-icon", 1);
+  const threadRef = scopeThreadRef(ENVIRONMENT_ID, thread.id);
+  using _environment = installFakeEnvironment([thread], { acceptCommands: true });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+    confirmThreadDelete: false,
+  });
+  await page.viewport(1400, 900);
+  const router = getRouter(
+    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${thread.id}`] }),
+  );
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, {
+    // AppRoot brings its own router.
+    router: false,
+  });
+  await expect.element(page.getByText(`Answer 0 for ${thread.id}.`)).toBeVisible();
+  act(() => useRightPanelStore.getState().open(threadRef, "diff"));
+
+  const icon = page
+    .getByRole("group", { name: "Panel views" })
+    .getByRole("button", { name: "Side chat", exact: true });
+  const forks = () => dispatchedCommands().filter((command) => command.type === "thread.fork");
+  const tabs = () => [
+    ...document.querySelectorAll("[data-right-panel-tab-list] [data-active-tab]"),
+  ];
+  const activeTabs = () => tabs().map((tab) => tab.getAttribute("data-active-tab"));
+
+  await icon.click();
+  await expect.element(page.getByRole("heading", { name: "Open a surface" })).toBeVisible();
+  expect(forks()).toHaveLength(0);
+
+  await userEvent.keyboard("s");
+  await vi.waitFor(() => expect(activeTabs()).toEqual(["true"]));
+  await page.getByRole("button", { name: "New side chat", exact: true }).click();
+  await vi.waitFor(() => expect(activeTabs()).toEqual(["false", "true"]));
+  expect(forks()).toHaveLength(2);
+
+  const deleteSideChat = page.getByRole("button", { name: "Delete side chat" });
+  await deleteSideChat.click();
+  await vi.waitFor(() => expect(activeTabs()).toEqual(["true"]));
+  await expect.element(icon).toHaveAttribute("aria-pressed", "true");
+  await deleteSideChat.click();
+  await expect.element(icon).not.toBeInTheDocument();
+  expect(
+    dispatchedCommands().flatMap((command) =>
+      command.type === "thread.delete" ? [command.threadId] : [],
+    ),
+  ).toEqual(
+    forks()
+      .map((command) => command.targetThreadId)
+      .toReversed(),
+  );
+});
+
+it("lists the thread's linked items and returns to them from an issue opened as a tab", async () => {
+  const thread: FakeThread = {
+    ...threadWithHistory("thread-linked", 1),
+    issues: [
+      {
+        tracker: IssueTrackerKind.make("linear"),
+        host: "linear.app",
+        scope: "ENG",
+        key: "ENG-7",
+        displayKey: "ENG-7",
+        projectId: PROJECT_ID,
+        title: "Sidebar jumps on resize",
+        url: "https://linear.app/acme/issue/ENG-7",
+        source: "manual",
+        linkedAt: "2026-03-17T19:12:28.000Z",
+      },
+    ],
+    pullRequests: [41, 42].map((number) => ({
+      host: "github.com",
+      repository: "pingdotgg/t3code",
+      number,
+      url: `https://github.com/pingdotgg/t3code/pull/${number}`,
+      source: "manual" as const,
+      linkedAt: "2026-03-17T19:12:28.000Z",
+      snapshot: null,
+      stack: null,
+    })),
+  };
+  const other = { ...threadWithHistory("thread-other", 1), title: "Widen the sidebar" };
+  using _environment = installFakeEnvironment([thread, other]);
+  // Both pull requests name this thread and the other one.
+  using _linkedThreads = answerRpc(WS_METHODS.pullRequestsLinkedThreads, () =>
+    Effect.succeed({
+      threads: [thread, other].map(({ id, title }) => ({
+        id,
+        title,
+        projectId: PROJECT_ID,
+        archivedAt: null,
+        settled: false,
+      })),
+    }),
+  );
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  await page.viewport(1400, 900);
+  const router = getRouter(
+    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${thread.id}`] }),
+  );
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, {
+    // AppRoot brings its own router.
+    router: false,
+  });
+  await expect.element(page.getByTestId("composer-editor")).toBeVisible();
+  await act(() =>
+    useRightPanelStore.getState().open(scopeThreadRef(ENVIRONMENT_ID, thread.id), "files"),
+  );
+
+  const icon = page
+    .getByRole("group", { name: "Panel views" })
+    .getByRole("button", { name: "Linked items" });
+  const issues = page.getByRole("region", { name: "Linked issues" });
+  const threads = page.getByRole("region", { name: "Linked threads" });
+  const tabs = () =>
+    document.querySelectorAll<HTMLElement>("[data-right-panel-tab-list] [data-active-tab]");
+
+  await icon.click();
+  await expect.element(issues.getByRole("link")).toBeVisible();
+  // Once, though it shares both pull requests, and without the thread itself.
+  const linkedThread = threads.getByRole("button");
+  await expect.element(linkedThread).toHaveTextContent("Widen the sidebar");
+  expect(tabs()).toHaveLength(0);
+
+  await issues.getByRole("link").click();
+  await expect.element(issues).not.toBeInTheDocument();
+  expect(tabs()).toHaveLength(1);
+
+  // The icon leads back to the list and keeps the tab; closing the tab leaves the list open.
+  await icon.click();
+  await expect.element(issues).toBeVisible();
+  expect(tabs()).toHaveLength(1);
+  const tab = page.elementLocator(tabs()[0]!);
+  await tab.getByRole("button", { name: "ENG-7", exact: true }).click();
+  await expect.element(issues).not.toBeInTheDocument();
+  await tab.getByRole("button", { name: "Close ENG-7" }).click();
+  await expect.element(issues).toBeVisible();
+  expect(tabs()).toHaveLength(0);
+
+  await linkedThread.click();
+  await expect.element(page.getByTestId("side-thread-pane")).toBeVisible();
+  await expect.element(icon).toHaveAttribute("aria-pressed", "true");
+  expect(page.getByRole("button", { name: "Back to subagents" }).query()).toBeNull();
+  await page
+    .elementLocator(tabs()[0]!)
+    .getByRole("button", { name: "Close Widen the sidebar" })
+    .click();
+  await expect.element(issues).toBeVisible();
+});
+
+it("a workflow run about the thread opens as a tab under Others, and its pull request under Linked items", async () => {
+  const thread = threadWithHistory("thread-workflow-run", 1);
+  const run: WorkflowRun = {
+    runId: "run-1",
+    workflow: "triage",
+    version: 1,
+    title: "Triage the crash",
+    status: "completed",
+    detail: null,
+    result: null,
+    pauses: 0,
+    retired: false,
+    resumesAt: null,
+    parentRunId: null,
+    parentStep: null,
+    startedAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:01:00.000Z",
+    endedAt: "2026-01-01T00:01:00.000Z",
+  };
+  using _environment = installFakeEnvironment([thread], { settings: { workflowsEnabled: true } });
+  using _about = answerRpc(WS_METHODS.workflowsAbout, (input: { readonly subject: string }) =>
+    Effect.succeed({ runs: input.subject === thread.id ? [run] : [], questions: [] }),
+  );
+  using _live = answerRpc(WS_METHODS.workflowsSubscribe, () =>
+    Stream.make({ workflows: [], runs: [run], questions: [] }).pipe(Stream.concat(Stream.never)),
+  );
+  using _detail = answerRpc(WS_METHODS.workflowsGet, () =>
+    Effect.succeed({
+      run,
+      steps: [],
+      references: [
+        {
+          kind: "pullRequest",
+          key: "github.com/acme/app#12",
+          address: {
+            projectId: PROJECT_ID,
+            host: "github.com",
+            repository: "acme/app",
+            number: 12,
+          },
+          title: "Fix the crash",
+          url: "https://github.com/acme/app/pull/12",
+          state: "open",
+          steps: [],
+          origin: "step",
+        },
+      ],
+      questions: [],
+      children: [],
+    }),
+  );
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  await page.viewport(1400, 900);
+  const router = getRouter(
+    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${thread.id}`] }),
+  );
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, {
+    // AppRoot brings its own router.
+    router: false,
+  });
+  await expect.element(page.getByTestId("composer-editor")).toBeVisible();
+
+  act(() =>
+    useRightPanelStore.getState().showIcon(scopeThreadRef(ENVIRONMENT_ID, thread.id), "others"),
+  );
+  await page.getByRole("button", { name: /^Workflow runs/ }).click();
+  await page.getByRole("menuitem", { name: /^Triage the crash/ }).click();
+  await expect
+    .element(page.getByRole("button", { name: "Others", exact: true }))
+    .toHaveAttribute("aria-pressed", "true");
+  await expect.element(page.getByRole("article", { name: "Triage the crash" })).toBeVisible();
+
+  await page.getByRole("button", { name: "#12 Fix the crash" }).click();
+  await expect
+    .element(page.getByRole("button", { name: "Linked items", exact: true }))
+    .toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Others", exact: true }).click();
+  await expect.element(page.getByRole("article", { name: "Triage the crash" })).toBeVisible();
 });
 
 it("leaves a deleted thread's link when the environment has no other threads", async () => {

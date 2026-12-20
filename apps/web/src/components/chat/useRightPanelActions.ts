@@ -13,6 +13,7 @@ import {
   type ScopedThreadRef,
   type PreviewSessionSnapshot,
   type ServerSettings,
+  type ThreadLinkedPullRequest,
 } from "@t3tools/contracts";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { sideThreadComposer, sideThreadKindOf } from "@t3tools/client-runtime/side-thread";
@@ -30,8 +31,11 @@ import {
   selectThreadPanelOpen,
   selectThreadRightPanelState,
   type FileTabMode,
+  type RightPanelIcon,
+  rightPanelIconSurface,
   type RightPanelSurface,
   useRightPanelStore,
+  withoutConversationSurfaces,
   withPullRequestUrlHost,
 } from "../../rightPanelStore";
 import { requestWorkspaceContentFocus, requestWorkspaceFocus } from "../../lib/workspaceFocus";
@@ -48,12 +52,12 @@ import {
   panelSurfaceMiniPlayerSource,
 } from "../preview/agentOpenedPreviews";
 import { getClientSettings } from "../../hooks/useSettings";
-import type { threadPullRequestPanelTarget } from "../pullRequest/pullRequestDetail.logic";
 import { readLoadedDeviceState } from "../../state/device";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { openDeviceSetupDialog } from "./ChatOverlayHosts";
 import { previewEnvironment } from "../../state/preview";
 import { useAtomCommand } from "../../state/use-atom-command";
+import type { ThreadWorkflowRun } from "../workflows/threadWorkflowRuns";
 import type { ChatShortcutCommands } from "./useChatShortcuts";
 interface RightPanelActionsInput {
   readonly activeThreadRef: ScopedThreadRef | null;
@@ -61,7 +65,8 @@ interface RightPanelActionsInput {
   readonly activeRightPanelSurface: RightPanelSurface | null;
   readonly activePreviewState: ThreadPreviewState;
   readonly serverSettings: ServerSettings | null;
-  readonly pullRequestPanelTarget: ReturnType<typeof threadPullRequestPanelTarget> | null;
+  /** The pull request of the thread's branch. Linked ones belong to Linked items. */
+  readonly pullRequestPanelTarget: ThreadLinkedPullRequest | null;
   readonly threadPanelPresentation: ThreadPanelPresentation;
   readonly isServerThread: boolean;
   /** A side chat pane; the main view already answers preview bus actions. */
@@ -76,7 +81,6 @@ interface RightPanelActionsInput {
   readonly canMaximizeRightPanel: boolean;
   readonly rightPanelMaximized: boolean;
   readonly supportsPullRequests: boolean;
-  readonly pullRequestsSurfaceAvailable: boolean;
   readonly subagentsSurfaceAvailable: boolean;
   readonly gitCwd: string | null;
   readonly activeProjectCwd: string | null;
@@ -116,7 +120,6 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     canMaximizeRightPanel,
     rightPanelMaximized,
     supportsPullRequests,
-    pullRequestsSurfaceAvailable,
     subagentsSurfaceAvailable,
     gitCwd,
     activeProjectCwd,
@@ -191,15 +194,30 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
   };
   const addFilesSurfaceStable = useStableCallback(addFilesSurface);
   const addPullRequestsSurface = () => {
-    if (!activeThreadRef || !pullRequestsSurfaceAvailable) return;
-    useRightPanelStore.getState().open(activeThreadRef, "pull-requests");
+    if (!activeThreadRef) return;
+    useRightPanelStore.getState().showLinkedItems(activeThreadRef);
   };
   const addPullRequestsSurfaceStable = useStableCallback(addPullRequestsSurface);
+  const addPullRequestSurface = () => {
+    if (!supportsPullRequests || activeThreadRef === null || pullRequestPanelTarget === null)
+      return;
+    useRightPanelStore.getState().openPullRequest(activeThreadRef, {
+      ...withPullRequestUrlHost(pullRequestPanelTarget),
+      own: true,
+    });
+  };
+  const addPullRequestSurfaceStable = useStableCallback(addPullRequestSurface);
   const addSubagentsSurface = () => {
     if (!activeThreadRef || !subagentsSurfaceAvailable) return;
     useRightPanelStore.getState().open(activeThreadRef, "subagents");
   };
   const addSubagentsSurfaceStable = useStableCallback(addSubagentsSurface);
+  const openWorkflowRunSurface = ({ environmentId, node }: ThreadWorkflowRun) => {
+    if (!activeThreadRef) return;
+    const { runId, title } = node.run;
+    useRightPanelStore.getState().openWorkflowRun(activeThreadRef, { environmentId, runId, title });
+  };
+  const openWorkflowRunSurfaceStable = useStableCallback(openWorkflowRunSurface);
   const addDeviceSurface = () => {
     if (!activeThreadRef) return;
     if (needsDeviceSetup(readLoadedDeviceState(activeThreadRef.environmentId), serverSettings)) {
@@ -288,6 +306,27 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     }
   };
   const activateRightPanelSurfaceStable = useStableCallback(activateRightPanelSurface);
+  const selectPanelIcon = (icon: RightPanelIcon) => {
+    if (!activeThreadRef) return;
+    const store = useRightPanelStore.getState();
+    const stored = selectThreadRightPanelState(store.byThreadKey, activeThreadRef);
+    const panel = view === window ? stored : withoutConversationSurfaces(stored);
+    const surface = rightPanelIconSurface(panel, icon);
+    // From an open file, Files leads back to the tree.
+    if (icon === "files" && activeProject && (!surface || panel.activeIcon === "files"))
+      return addFilesSurface();
+    if (icon === "pull-request" && supportsPullRequests && pullRequestPanelTarget !== null)
+      return addPullRequestSurface();
+    // From an open linked item, Linked items leads back to the list.
+    if (icon === "linked-items" && panel.activeIcon === "linked-items")
+      return addPullRequestsSurface();
+    // The branch may have had a pull request earlier, and its surface is kept.
+    const outdated = icon === "pull-request" && pullRequestPanelTarget === null;
+    if (surface && !outdated) return activateRightPanelSurface(surface);
+    if (icon === "diff" && diffAvailable) return addDiffSurface();
+    store.showIcon(activeThreadRef, icon, true);
+  };
+  const selectPanelIconStable = useStableCallback(selectPanelIcon);
   const toggleRightPanel = () => {
     if (!activeThreadRef) return;
     if (rightPanelOpen) {
@@ -350,14 +389,6 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     });
   };
   const copyRightPanelFilePathStable = useStableCallback(copyRightPanelFilePath);
-  const addPullRequestSurface = () => {
-    if (!supportsPullRequests || activeThreadRef === null || pullRequestPanelTarget === null)
-      return;
-    useRightPanelStore
-      .getState()
-      .openPullRequest(activeThreadRef, withPullRequestUrlHost(pullRequestPanelTarget));
-  };
-  const addPullRequestSurfaceStable = useStableCallback(addPullRequestSurface);
   const onOpenToolDiffStable = useStableCallback((target: ToolCallDiffTarget) => {
     if (!isServerThread || !activeThreadRef) return;
     useDiffPanelStore.getState().selectToolCall(activeThreadRef, target);
@@ -404,6 +435,8 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     onToggleDiffStable,
     openChangesFromThreadPanelStable,
     openFileSurfaceStable,
+    openWorkflowRunSurfaceStable,
+    selectPanelIconStable,
     toggleRightPanelMaximizedStable,
     toggleRightPanelStable,
     toggleThreadPanelStable,

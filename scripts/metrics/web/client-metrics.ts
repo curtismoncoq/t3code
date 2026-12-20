@@ -1092,14 +1092,12 @@ const INTERACTIONS: Record<InteractionCase, { readonly thread: ThreadName; reado
         steps: Step[],
       ) {
         for (const [step, label] of [
-          ["to-pull-request", "#1"],
+          ["to-pull-request", "Pull request"],
           ["to-diff", "Diff"],
         ] as const) {
           const tab = h.page
-            .locator("[data-right-panel-tab-list] button", {
-              hasText: new RegExp(`^${label.replace("#", "\\#")}$`),
-            })
-            .first();
+            .locator("[data-right-panel-icon-bar]")
+            .getByRole("button", { name: label, exact: true });
           yield* runStep(
             h,
             mode,
@@ -1184,7 +1182,7 @@ const panelThreads = (cases: ReadonlyArray<Case>) => [
 ];
 
 /**
- * Opens a thread's panel through the right panel launcher, as a person would. The surfaces thread
+ * Opens a thread's panel through the right panel icon bar, as a person would. The surfaces thread
  * gets a Diff surface beside its pull request.
  */
 const openPanel = Effect.fn("clientMetrics.openPanel")(function* (
@@ -1202,10 +1200,17 @@ const openPanel = Effect.fn("clientMetrics.openPanel")(function* (
       .getByRole("button", { name: /^Toggle right panel/ })
       .first()
       .click();
-    const launcher = page.locator('[aria-label="Open a surface"] button', {
-      hasText: new RegExp(`^${label}`),
-    });
-    await launcher.first().click({ timeout: 30_000 });
+    const iconBar = page.locator("[data-right-panel-icon-bar]");
+    const isTool = name === "browser" || name === "device";
+    await iconBar
+      .getByRole("button", { name: isTool ? "Others" : label, exact: true })
+      .click({ timeout: 30_000 });
+    if (isTool) {
+      const launcher = page.locator('[aria-label="Open a surface"] button', {
+        hasText: new RegExp(`^${label}`),
+      });
+      await launcher.first().click({ timeout: 30_000 });
+    }
     if (name === "browser") {
       const address = page.getByRole("textbox", { name: "Search or enter URL" });
       // Disabled until the server's headless shell is installed; the first run downloads it.
@@ -1215,8 +1220,7 @@ const openPanel = Effect.fn("clientMetrics.openPanel")(function* (
     }
     if (name === "surfaces") {
       await page.waitForTimeout(1_000);
-      await page.getByRole("button", { name: "Add panel surface" }).click();
-      await page.getByRole("menuitem", { name: /^Diff/ }).first().click({ timeout: 10_000 });
+      await iconBar.getByRole("button", { name: "Diff", exact: true }).click({ timeout: 10_000 });
     }
     await page.waitForTimeout(3_000);
     if (artifacts !== undefined) {

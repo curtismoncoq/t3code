@@ -1,9 +1,4 @@
-import {
-  browserKey,
-  placeMainBrowser,
-  rebindMainBrowser,
-  useMainBrowsers,
-} from "~/mainBrowserTabs";
+import { placeMainBrowser, rebindMainBrowser, useMainBrowsers } from "~/mainBrowserTabs";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   type DeviceServiceState,
@@ -29,7 +24,7 @@ import {
   setActivePreviewTab,
   type ThreadPreviewState,
 } from "../../previewStateStore";
-import { hostRightPanel, useRightPanelStore } from "../../rightPanelStore";
+import { hasUnreadSurface, hostRightPanel, useRightPanelStore } from "../../rightPanelStore";
 import {
   applyDeviceSnapshot,
   dockFloatingPreviewInPanel,
@@ -214,25 +209,26 @@ describe("revealServerTabs", () => {
     return source?.kind === "browser" ? source.tabId : null;
   };
 
-  it("places revealed pages in the workspace even with floating previews off", () => {
+  it("marks a revealed page unread on its main tab, or on a panel tab until it is on screen", () => {
     setup();
-    revealServerTabs(ref, [tab("tab_plain")], { autoShowFloatingPreview: false });
+    placeMainBrowser(ref, "tab_main");
+    revealServerTabs(ref, [tab("tab_main", true), tab("tab_other", true)], {
+      autoShowFloatingPreview: true,
+    });
     expect(floatingTabId()).toBeNull();
-    revealServerTabs(ref, [tab("tab_forced", true)], { autoShowFloatingPreview: false });
-    expect(floatingTabId()).toBeNull();
-    expect(Object.values(useMainBrowsers.getState().tabs).map((t) => t.tabId)).toEqual([
-      "tab_plain",
-      "tab_forced",
+    expect(Object.values(useMainBrowsers.getState().tabs)).toMatchObject([
+      { tabId: "tab_main", unread: true },
     ]);
-  });
+    const panel = () => useRightPanelStore.getState().byThreadKey[threadKey];
+    expect(panel()).toMatchObject({
+      isOpen: false,
+      surfaces: [{ resourceId: "tab_other", unread: true }],
+    });
 
-  it("moves a revealed page from a closed panel to the workspace", () => {
-    setup();
-    useRightPanelStore.getState().openBrowser(ref, "tab_a");
-    useRightPanelStore.getState().close(ref);
-    revealServerTabs(ref, [tab("tab_a", false)], { autoShowFloatingPreview: true });
-    expect(floatingTabId()).toBeNull();
-    expect(useMainBrowsers.getState().tabs[browserKey(ref, "tab_a")]?.unread).toBe(true);
+    useRightPanelStore.getState().open(ref, "diff");
+    expect(hasUnreadSurface(panel()!.surfaces)).toBe(true);
+    useRightPanelStore.getState().activateSurface(ref, "browser:tab_other");
+    expect(hasUnreadSurface(panel()!.surfaces)).toBe(false);
   });
 
   it("does not steal focus from an open panel on a forced reveal", () => {
@@ -398,7 +394,7 @@ describe("startAgentOpenedPreviews", () => {
       .byThreadKey[threadKeyToRead]?.surfaces.filter((surface) => surface.kind === "preview")
       .map((surface) => surface.id);
 
-  it("treats the first list as a baseline and places newly revealed pages only in the workspace", () => {
+  it("lands newly revealed pages under Others without opening the panel or leaving the icon in view", () => {
     using _following = following();
     reconcilePreviewServerSessions(ref, {
       sessions: [serverTab({ tabId: "tab_restored" })],
@@ -408,20 +404,29 @@ describe("startAgentOpenedPreviews", () => {
     expect(floatingTabId()).toBeNull();
     expect(browserTabs()).toEqual(["browser:tab_restored"]);
 
-    const opened = serverTab({ tabId: "tab_agent" });
-    applyPreviewServerEvent(ref, {
-      type: "opened",
-      threadId: "thread-1",
-      tabId: opened.tabId,
-      createdAt: opened.updatedAt,
-      snapshot: opened,
-      serverEpoch,
-      revision: 2,
-    });
+    const openedByAgent = (tabId: string, revision: number) => {
+      const opened = serverTab({ tabId, revealRequest: { id: tabId, force: true } });
+      applyPreviewServerEvent(ref, {
+        type: "opened",
+        threadId: "thread-1",
+        tabId,
+        createdAt: opened.updatedAt,
+        snapshot: opened,
+        serverEpoch,
+        revision,
+      });
+    };
+    const panel = () => useRightPanelStore.getState().byThreadKey[threadKey];
+    openedByAgent("tab_agent", 2);
     expect(floatingTabId()).toBeNull();
-    expect(browserTabs()).toEqual(["browser:tab_restored"]);
-    expect(useMainBrowsers.getState().tabs[browserKey(ref, "tab_agent")]?.unread).toBe(true);
-    expect(panelBrowserTabId(readThreadPreviewState(ref), null, ref)).toBe("tab_restored");
+    expect(useMainBrowsers.getState().tabs).toEqual({});
+    expect(browserTabs()).toEqual(["browser:tab_restored", "browser:tab_agent"]);
+    expect(panel()).toMatchObject({ isOpen: false, activeSurfaceId: "browser:tab_restored" });
+
+    useRightPanelStore.getState().showIcon(ref, "side-chat");
+    openedByAgent("tab_agent_2", 3);
+    expect(browserTabs()).toHaveLength(3);
+    expect(panel()).toMatchObject({ isOpen: true, activeIcon: "side-chat", activeSurfaceId: null });
   });
 
   it("reveals an existing tab only for a new reveal request", () => {
@@ -481,7 +486,7 @@ describe("startAgentOpenedPreviews", () => {
     expect(floatingTabId()).toBeNull();
   });
 
-  it("follows background threads and closes the workspace browser when its session ends", () => {
+  it("follows background threads and drops an agent's tab when its session ends", () => {
     using _following = following();
     const other = scopeThreadRef("env-1" as EnvironmentId, ThreadId.make("thread-2"));
     reconcilePreviewServerSessions(other, {
@@ -502,7 +507,7 @@ describe("startAgentOpenedPreviews", () => {
       serverEpoch,
       revision: 2,
     });
-    expect(useMainBrowsers.getState().tabs[browserKey(ref, "tab_a")]).toBeDefined();
+    expect(browserTabs()).toEqual(["browser:tab_a"]);
     applyPreviewServerEvent(ref, {
       type: "closed",
       threadId: "thread-1",
@@ -511,7 +516,7 @@ describe("startAgentOpenedPreviews", () => {
       serverEpoch,
       revision: 3,
     });
-    expect(useMainBrowsers.getState().tabs[browserKey(ref, "tab_a")]).toBeUndefined();
+    expect(browserTabs() ?? []).toEqual([]);
   });
 
   it("keeps a workspace browser's page through a server restart and reopens it in place", () => {

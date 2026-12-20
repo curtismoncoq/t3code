@@ -22,6 +22,7 @@ import { trackRequiredChunkLoad } from "../../lib/chunkReloadGuard";
 import type { SideChatParentPanel } from "../../lib/sideChatPane";
 import {
   type FileTabMode,
+  type RightPanelIcon,
   type RightPanelSurface,
   useRightPanelStore,
 } from "../../rightPanelStore";
@@ -37,6 +38,7 @@ import {
   loadIssueDetailPanel,
   loadPullRequestDetailPanel,
   loadThreadPullRequestsPanel,
+  loadWorkflowRunPanel,
 } from "./rightPanelSurfacePreload";
 
 export const PreviewPanel = lazy(() =>
@@ -50,6 +52,7 @@ const FilePreviewPanel = lazy(() => import("../files/FilePreviewPanel"));
 const PullRequestDetailPanel = lazy(() => trackRequiredChunkLoad(loadPullRequestDetailPanel));
 const IssueDetailPanel = lazy(() => trackRequiredChunkLoad(loadIssueDetailPanel));
 const ThreadPullRequestsPanel = lazy(() => trackRequiredChunkLoad(loadThreadPullRequestsPanel));
+const WorkflowRunPanel = lazy(() => trackRequiredChunkLoad(loadWorkflowRunPanel));
 
 type RightPanelTerminalProps = Omit<
   PersistentThreadTerminalPanelProps,
@@ -78,7 +81,9 @@ interface RightPanelFileProps {
 }
 
 export function RightPanelSurfaceContent(props: {
+  /** Null while the panel shows no tab, which under Linked items is its list. */
   readonly surface: RightPanelSurface | null;
+  readonly activeIcon: RightPanelIcon | undefined;
   readonly activeSurfaceId: string | null;
   readonly threadRef: ScopedThreadRef;
   /** Null for a new thread that has no server thread yet. */
@@ -109,7 +114,13 @@ export function RightPanelSurfaceContent(props: {
 }) {
   const { surface, threadRef, visible, onCloseSurface } = props;
   const gt = useGT();
-  if (surface === null) return null;
+  if (surface === null) {
+    return props.activeIcon === "linked-items" ? (
+      <Suspense fallback={null}>
+        <ThreadPullRequestsPanel threadRef={threadRef} />
+      </Suspense>
+    ) : null;
+  }
   switch (surface.kind) {
     case "preview":
       return (
@@ -257,14 +268,14 @@ export function RightPanelSurfaceContent(props: {
           />
         </Suspense>
       );
-    case "pull-requests":
-      return (
-        <Suspense fallback={null}>
-          <ThreadPullRequestsPanel threadRef={threadRef} />
-        </Suspense>
-      );
     case "subagents":
       return <ThreadSubagentsPanel key={scopedThreadKey(threadRef)} threadRef={threadRef} />;
+    case "workflow-run":
+      return (
+        <Suspense fallback={null}>
+          <WorkflowRunPanel key={surface.id} threadRef={threadRef} surface={surface} />
+        </Suspense>
+      );
     case "thread":
       // Not lazy: revealing a suspended tiptap editor tears down its view and crashes the composer.
       return (
@@ -274,7 +285,7 @@ export function RightPanelSurfaceContent(props: {
           surface={surface}
           parentPanel={props.sideChatParentPanel}
           onClose={() => onCloseSurface(surface)}
-          onBackToSubagents={props.onBackToSubagents}
+          onBackToSubagents={surface.role === "linked" ? undefined : props.onBackToSubagents}
           onOpenInMainView={
             props.onOpenInMainView ? () => props.onOpenInMainView?.(surface) : undefined
           }
@@ -305,7 +316,7 @@ export function RightPanelSurfaceContent(props: {
             visible={visible}
             onDismissSetup={() => {
               props.onCloseSurface(surface);
-              useRightPanelStore.getState().show(threadRef);
+              useRightPanelStore.getState().showIcon(threadRef, "others");
             }}
           />
         </Suspense>

@@ -533,6 +533,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
     ) {
       openSideThread({
         threadRef,
+        role: sideThreadKindOf(shell) === "side-chat" ? "side-chat" : "subagent",
         panelRef: activeThreadRef,
         intent: intent ?? "primary",
         navigate: (ref) =>

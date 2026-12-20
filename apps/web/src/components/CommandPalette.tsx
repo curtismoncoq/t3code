@@ -1806,7 +1806,7 @@ function OpenCommandPaletteDialog(props: {
         !activeThread.issues?.length,
       icon: <PullRequestGlyph.link className={ITEM_ICON_CLASS} />,
       run: async () => {
-        useRightPanelStore.getState().open(threadRef, "pull-requests");
+        useRightPanelStore.getState().showLinkedItems(threadRef);
       },
     });
   }

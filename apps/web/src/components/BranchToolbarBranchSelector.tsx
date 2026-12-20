@@ -953,7 +953,7 @@ export function BranchToolbarBranchSelector({
             number={prNumber}
             url={prUrl}
             status={prStatus}
-            onOpenList={() => useRightPanelStore.getState().open(threadRef, "pull-requests")}
+            onOpenList={() => useRightPanelStore.getState().showLinkedItems(threadRef)}
             onOpenPullRequest={(event, targetUrl = prUrl) => {
               if (targetUrl) openPrLink(event, targetUrl);
             }}
@@ -965,7 +965,7 @@ export function BranchToolbarBranchSelector({
             environmentId={environmentId}
             threadRef={threadRef}
             issues={linkedIssues}
-            onOpenList={() => useRightPanelStore.getState().open(threadRef, "pull-requests")}
+            onOpenList={() => useRightPanelStore.getState().showLinkedItems(threadRef)}
           />
         ) : null}
         <span

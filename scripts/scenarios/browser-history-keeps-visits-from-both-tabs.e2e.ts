@@ -39,6 +39,7 @@ test(
       }, second.threadId);
       const other = browser.frameLocator("#second-client");
       await other.getByRole("button", "Toggle right panel").tap();
+      await other.getByRole("button", "Others", { exact: true }).tap();
       await other.getByRole("button", "Browser B").tap();
       const otherAddress = other.getByRole("textbox", "Search or enter URL");
       await otherAddress.waitFor();
@@ -48,6 +49,7 @@ test(
       });
 
       await screen.getByRole("button", "Toggle right panel").tap();
+      await screen.getByRole("button", "Others", { exact: true }).tap();
       await screen.getByRole("button", "Browser B").tap();
       await screen.getByRole("textbox", "Search or enter URL").fill(`${origin}/first`);
       await browser.keyboard.press("Enter");
@@ -65,6 +67,7 @@ test(
       historyUrl.pathname = historyUrl.pathname.replace(/[^/]+$/, history.threadId);
       await app.open(historyUrl.pathname);
       await screen.getByRole("button", "Toggle right panel").tap();
+      await screen.getByRole("button", "Others", { exact: true }).tap();
       await screen.getByRole("button", "Browser B").tap();
       await screen.getByText(`${host}/second`, { exact: false }).waitFor();
       await app.screenshot("browser-history-after-both-visits");

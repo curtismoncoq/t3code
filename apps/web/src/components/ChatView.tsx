@@ -173,6 +173,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import { ThreadPaneContext } from "./chat/threadPaneContext";
 import { BackgroundThreadContext } from "./chat/backgroundThread";
 import { WorkspaceMutationIdContext } from "./chat/ChatMarkdownMedia";
@@ -223,8 +224,11 @@ import {
   bindGroupPanelLayout,
   selectThreadPanelOpen,
   selectThreadRightPanelState,
+  showsLinkedItemsList,
   withoutConversationSurfaces,
   useRightPanelStore,
+  withPullRequestUrlHost,
+  hasUnreadSurface,
 } from "../rightPanelStore";
 import { isPreviewSupportedInRuntime, useThreadPreviewState } from "../previewStateStore";
 import { previewRuntimeTabId } from "../browser/previewRuntimeTabId";
@@ -242,7 +246,6 @@ import {
   selectThreadPreviewMiniPlayer,
   usePreviewMiniPlayerStore,
 } from "../previewMiniPlayerStore";
-import { threadPullRequestPanelTarget } from "./pullRequest/pullRequestDetail.logic";
 import { LinkPullRequestDialogHost } from "./pullRequest/LinkPullRequestDialog";
 import { GuestPendingMessages } from "./chat/GuestShareControls";
 import {
@@ -467,6 +470,7 @@ import {
 } from "./PersistentThreadTerminals";
 import { ChatRightPanel } from "./chat/ChatRightPanel";
 import type { RightPanelTabsHandle } from "./RightPanelTabs";
+import { threadWorkflowRunsSource } from "./workflows/threadWorkflowRuns";
 import { useDraftEnvironmentRouting } from "./chat/useDraftEnvironmentRouting";
 import { branchMismatchBannerItem, extensionStatusBannerItem } from "./chat/ThreadActivityBanners";
 import { ThreadNow, ThreadSyncStatus } from "./chat/ThreadNow";
@@ -2451,9 +2455,6 @@ export default function ChatView(props: ChatViewProps) {
   const visiblePullRequestCount = visiblePullRequests.length;
   const pullRequestsSurfaceAvailable =
     isServerThread && supportsThreadPullRequests && visiblePullRequestCount > 0;
-  const linkedItemsSurfaceAvailable =
-    pullRequestsSurfaceAvailable ||
-    (isServerThread && (activeThreadShell?.issues?.length ?? 0) > 0);
   const { eligible: projectedSubagents, rolledBackOnlyChildThreadIds } =
     partitionProjectionSubagents(serverProjection);
   const pendingSubagentTasks = (activeThreadShell?.pendingBackgroundTasks ?? []).flatMap((task) =>
@@ -2903,14 +2904,8 @@ export default function ChatView(props: ChatViewProps) {
     void copyActiveReference(target, { notifySuccess: true });
   };
   const copyActiveThreadReferenceStable = useStableCallback(copyActiveThreadReference);
-  const pullRequestPanelTarget = activeThread
-    ? threadPullRequestPanelTarget({
-        projectId: activeThread.projectId,
-        pullRequests: visiblePullRequests,
-        linkedPullRequest: linkedThreadPullRequest,
-        branchPullRequest: activeThreadShell?.branchPullRequest ?? activeThread.branchPullRequest,
-      })
-    : null;
+  const pullRequestPanelTarget =
+    activeThreadShell?.branchPullRequest ?? activeThread?.branchPullRequest ?? null;
   const {
     activateRightPanelSurfaceStable,
     addDeviceSurfaceStable,
@@ -2929,6 +2924,8 @@ export default function ChatView(props: ChatViewProps) {
     onOpenToolDiffStable,
     openChangesFromThreadPanelStable,
     openFileSurfaceStable,
+    openWorkflowRunSurfaceStable,
+    selectPanelIconStable,
     toggleRightPanelMaximizedStable,
     toggleRightPanelStable,
     toggleThreadPanelStable,
@@ -2952,7 +2949,6 @@ export default function ChatView(props: ChatViewProps) {
     canMaximizeRightPanel,
     rightPanelMaximized,
     supportsPullRequests,
-    pullRequestsSurfaceAvailable: linkedItemsSurfaceAvailable,
     subagentsSurfaceAvailable,
     gitCwd,
     activeProjectCwd,
@@ -3348,6 +3344,7 @@ export default function ChatView(props: ChatViewProps) {
   const closeActiveRightPanelSurfaceStable = useStableCallback(() => {
     if (rightPanelTabsRef.current?.closeSelectedTabs()) return;
     if (activeRightPanelSurface) closeRightPanelSurface(activeRightPanelSurface);
+    else if (showsLinkedItemsList(rightPanelState)) closePreviewPanelStable();
   });
 
   useChatShortcuts({
@@ -3412,7 +3409,7 @@ export default function ChatView(props: ChatViewProps) {
           if (!event.repeat) closeMainTabRef.current();
           return;
         }
-        if (!activeRightPanelSurface) return false;
+        if (!activeRightPanelSurface && !showsLinkedItemsList(rightPanelState)) return false;
         if (!event.repeat) closeActiveRightPanelSurfaceStable();
       },
       "thread.copyReference": ({ event }) => {
@@ -4035,6 +4032,7 @@ export default function ChatView(props: ChatViewProps) {
   const rightPanelContent = activeThreadRef ? (
     <RightPanelSurfaceContent
       surface={renderedRightPanelSurface}
+      activeIcon={renderedRightPanelState?.activeIcon}
       activeSurfaceId={activeRightPanelSurface?.id ?? null}
       threadRef={activeThreadRef}
       serverThreadRef={routeKind === "server" ? routeThreadRef : null}
@@ -4100,6 +4098,7 @@ export default function ChatView(props: ChatViewProps) {
     threadPanelShortcutLabel: shortcutLabelForCommand(keybindings, "threadPanel.toggle"),
     rightPanelAvailable: activeProject !== null,
     rightPanelOpen,
+    rightPanelUnread: !rightPanelOpen && hasUnreadSurface(rightPanelState.surfaces),
     rightPanelShortcutLabel: shortcutLabelForCommand(keybindings, "rightPanel.toggle"),
     onToggleTerminal: toggleTerminalVisibilityStable,
     onToggleThreadPanel: toggleThreadPanelStable,
@@ -4128,6 +4127,10 @@ export default function ChatView(props: ChatViewProps) {
       {panelToggleControls}
     </WorkspaceTitlebarControls>
   );
+  // Maximizing hides the pane column, so the controls sit beside the panel instead of inside it.
+  const rootPanelLayoutControls = pane?.panelRow
+    ? createPortal(panelLayoutControls, pane.panelRow)
+    : panelLayoutControls;
   const workspaceFileDropHandlers = makeWorkspaceFileDropHandlers({
     setDragActive: setIsWorkspaceFileDragActive,
     addFiles: addDroppedFilesToComposer,
@@ -4151,7 +4154,7 @@ export default function ChatView(props: ChatViewProps) {
       {embedded ? null : (
         <DeviceSetupDialogHost threadKey={activeThreadKey} threadRef={activeThreadRef} />
       )}
-      {rightPanelControlsAtRoot && !embedded ? panelLayoutControls : null}
+      {rightPanelControlsAtRoot && !embedded ? rootPanelLayoutControls : null}
       <div
         className={cn(
           "flex min-h-0 min-w-0 flex-col overflow-x-hidden",
@@ -4975,6 +4978,8 @@ export default function ChatView(props: ChatViewProps) {
             ) : null
           }
           surfaces={renderedRightPanelSurfaces}
+          activeIcon={renderedRightPanelState?.activeIcon ?? "files"}
+          onSelectIcon={selectPanelIconStable}
           selectionScope={activeThreadKey}
           environmentId={activeThreadRef.environmentId}
           activeSurfaceId={renderedRightPanelSurface?.id ?? null}
@@ -5014,12 +5019,26 @@ export default function ChatView(props: ChatViewProps) {
           diffAvailable={diffAvailable}
           filesAvailable={activeProject !== null}
           pullRequestAvailable={pullRequestSurfaceAvailable}
-          pullRequestsAvailable={linkedItemsSurfaceAvailable}
+          pullRequestsAvailable={isServerThread}
           deviceAvailable={activeThreadRef !== null}
           subagentsAvailable={subagentsSurfaceAvailable}
           subagentsStatus={subagentsTabStatus}
           sideChatAvailable={sideChat.available}
           sideChatDisabledReason={sideChatDisabledReason}
+          workflowRuns={
+            isServerThread
+              ? threadWorkflowRunsSource({
+                  threadRef: activeThreadRef,
+                  projectId: activeThread.projectId,
+                  pullRequests: visiblePullRequests,
+                  pullRequest:
+                    pullRequestPanelTarget && withPullRequestUrlHost(pullRequestPanelTarget),
+                  issues: activeThreadShell?.issues,
+                  workflowRun: activeThread.workflowRun,
+                })
+              : undefined
+          }
+          onOpenWorkflowRun={openWorkflowRunSurfaceStable}
         >
           {rightPanelContent}
         </ChatRightPanel>

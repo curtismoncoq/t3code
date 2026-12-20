@@ -36,7 +36,7 @@ it("opens a side thread beside the thread the click was in, or in its place", ()
   const navigated: unknown[] = [];
   const open = (
     input: Pick<Parameters<typeof openSideThread>[0], "threadRef" | "panelRef" | "intent">,
-  ) => openSideThread({ ...input, navigate: (ref) => void navigated.push(ref) });
+  ) => openSideThread({ ...input, role: "side-chat", navigate: (ref) => void navigated.push(ref) });
   const surfaces = () =>
     selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, mainRef).surfaces;
 

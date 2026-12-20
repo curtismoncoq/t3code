@@ -1337,7 +1337,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     supportsMultiplePullRequests ? thread.pullRequests : undefined,
   );
   const openLinkedItems = () => {
-    useRightPanelStore.getState().open(threadRef, "pull-requests");
+    useRightPanelStore.getState().showLinkedItems(threadRef);
     if (!props.isRouteThread) onThreadActivate(threadRef);
   };
   const prBadge =

@@ -16,7 +16,7 @@ import type { useNavigate } from "@tanstack/react-router";
 import { getClientSettings } from "../hooks/useSettings";
 import { linkedThreadRouteParams } from "../linkedThreadSurface";
 import { isElementOfAnyWindow } from "./ownerWindow";
-import { rightPanelHostRef, useRightPanelStore } from "../rightPanelStore";
+import { rightPanelHostRef, type ThreadTabRole, useRightPanelStore } from "../rightPanelStore";
 import { isThreadPoppedOut } from "../threadPopoutStore";
 
 /** Whether an event started in the side chat pane (`data-side-chat-pane`), which the main chat ignores. */
@@ -76,11 +76,12 @@ function canOpenThreadInPanel(
 }
 
 /**
- * Opens a side chat or subagent where the click asked: as a tab beside `panelRef`, the thread the
+ * Opens a side chat, subagent or linked thread where the click asked: as a tab beside `panelRef`, the thread the
  * click happened in, or on the main screen through `navigate`. Returns where it went.
  */
 export function openSideThread(input: {
   readonly threadRef: ScopedThreadRef;
+  readonly role: ThreadTabRole;
   readonly panelRef: ScopedThreadRef | null;
   readonly intent: SideThreadOpenIntent;
   readonly navigate: (threadRef: ScopedThreadRef) => void;
@@ -92,7 +93,7 @@ export function openSideThread(input: {
     panelAvailable: canOpenThreadInPanel(threadRef, panelRef),
   });
   if (target === "panel" && panelRef !== null) {
-    useRightPanelStore.getState().openThread(panelRef, threadRef.threadId);
+    useRightPanelStore.getState().openThread(panelRef, threadRef.threadId, input.role);
   } else {
     input.navigate(threadRef);
   }

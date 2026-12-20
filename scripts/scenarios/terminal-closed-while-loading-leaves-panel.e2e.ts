@@ -60,6 +60,7 @@ test(
     await togglePanel.waitFor();
     holdRenderer = true;
     await togglePanel.tap();
+    await screen.getByRole("button", "Others", { exact: true }).tap();
     await screen.getByRole("button", /^Terminal/).tap();
     const tab = screen.getByRole("button", "Close Terminal 1", { exact: true });
     await tab.waitFor();

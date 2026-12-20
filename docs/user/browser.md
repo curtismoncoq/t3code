@@ -4,7 +4,7 @@ T3 Code includes a built-in preview browser beside your conversation so you and 
 
 ## Open and navigate
 
-- Open the right panel in a thread and choose **Browser** (or click a running dev server in the thread's **Servers** list).
+- Open the right panel in a thread and choose **Others** → **Browser** (or click a running dev server in the thread's **Servers** list).
 - **Local vs. remote**: On the desktop app, tabs for your local environment run natively. On web, mobile, or remote environments, tabs stream from the host's headless Chromium (~120 MB one-time download; see [Browser host setup](./remote-access.md#browser-host-setup)). On desktop, tabs you open for a remote environment can also load locally over the [preview tunnel](./remote-access.md#browser-on-a-remote-environment).
 - **Find on page**: Press `mod+f` inside a desktop browser tab (or use its **⋮** menu if the page intercepts `mod+f`).
 - **Default browser (macOS)**: You can set the desktop app as your [default web browser](./default-browser.md).
@@ -27,5 +27,6 @@ Configure defaults in **Settings → Browser**:
 Agents can open tabs, navigate, click, type, inspect accessibility snapshots, and take screenshots using T3 Code's `preview_*` tools.
 
 - Toggle **Settings → Browser → Agent browser access** (per environment or project override; takes effect when the next agent session starts). When it is off, T3 Code also stops turning on [Claude in Chrome](./providers-claude.md#claude-in-chrome) automatically. Your own Claude in Chrome settings, such as `--chrome`, still apply.
-- **Floating preview**: By default, agent-opened tabs float over chat, and closing the right panel floats its browser tab (**Settings → Browser → Auto-show floating preview**). Turn this off to open agent tabs in the right panel instead and to close the panel without a float.
+- **Agent tabs**: A page an agent opens joins the tabs under the right panel's **Others** icon. The panel does not open or change what it shows, so you can keep reading; a dot marks the new page until you look at it.
+- **Floating preview**: By default, closing the right panel floats its browser tab over chat, as does a page a side chat's agent opens (**Settings → Browser → Auto-show floating preview**). Turn this off to stop both.
 - **Take control**: Click **Take control** before interacting with an agent's tab, and release control when you want the agent to resume.

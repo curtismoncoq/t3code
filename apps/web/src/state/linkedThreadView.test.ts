@@ -54,18 +54,23 @@ describe("useConnectLinkedEnvironment", () => {
       choice: "switches tabs",
       act: () => useRightPanelStore.getState().activateSurface(ref, "diff"),
       navigations: 0,
-      isOpen: true,
+      panel: { isOpen: true, activeSurfaceId: "diff" },
     },
     {
       choice: "hides the panel",
       act: () => useRightPanelStore.getState().close(ref),
       navigations: 0,
-      isOpen: false,
+      panel: { isOpen: false, activeSurfaceId: null },
     },
-    { choice: "keeps the linked tab selected", navigations: 1, isOpen: true },
+    {
+      choice: "keeps the linked tab selected",
+      navigations: 1,
+      // The thread's tab closes as it opens in the main view, which leaves the linked items list.
+      panel: { isOpen: true, activeIcon: "linked-items", activeSurfaceId: null },
+    },
   ])(
     "respects the panel when the user $choice during pairing",
-    async ({ act, navigations, isOpen }) => {
+    async ({ act, navigations, panel }) => {
       const surface = linkedThreadSurface({
         viaEnvironmentId: ref.environmentId,
         environmentId: EnvironmentId.make("env-2"),
@@ -94,10 +99,7 @@ describe("useConnectLinkedEnvironment", () => {
       expect(pairing.navigate).toHaveBeenCalledTimes(navigations);
       expect(
         selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, ref),
-      ).toMatchObject({
-        activeSurfaceId: "diff",
-        isOpen,
-      });
+      ).toMatchObject(panel);
     },
   );
 });

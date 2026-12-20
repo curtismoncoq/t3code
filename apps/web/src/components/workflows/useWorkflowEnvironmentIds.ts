@@ -4,7 +4,6 @@ import type { EnvironmentId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 
 import { environmentCatalog } from "../../connection/catalog";
-import { appAtomRegistry } from "../../rpc/atomRegistry";
 import {
   environmentPresentations,
   environmentSummaries,
@@ -14,7 +13,7 @@ import { primaryEnvironmentIdAtom } from "../../state/primaryEnvironment";
 import { expectsPrimaryEnvironment } from "../../state/shell";
 import { environmentStarting } from "./workflowsStartup.logic";
 
-const workflowEnvironmentIdsAtom = Atom.make((get) => {
+export const workflowEnvironmentIdsAtom = Atom.make((get) => {
   const connectedIds = get(environmentSummaries.connectedEnvironmentIdsAtom);
   const configs = get(environmentPresentations.serverConfigsAtom);
   return connectedIds.filter((id) => configs.get(id)?.settings.workflowsEnabled === true);
@@ -57,8 +56,4 @@ export function useWorkflowEnvironmentIds(): ReadonlyArray<EnvironmentId> {
  */
 export function useWorkflowsStarting(asked: EnvironmentId | null): boolean {
   return useAtomValue(workflowsStartingAtom(asked));
-}
-
-export function readWorkflowEnvironmentIds(): ReadonlyArray<EnvironmentId> {
-  return appAtomRegistry.get(workflowEnvironmentIdsAtom);
 }

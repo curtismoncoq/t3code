@@ -31,7 +31,7 @@ test(
   "Reopen Closed Tab returns to a tab of an older settled thread",
   WEB,
   async ({ t3, app, browser, screen }) => {
-    const project = await t3.project("demo");
+    const project = await t3.project("demo", { "notes.txt": "Notes" });
     const ancient = await t3.thread({
       project,
       title: "Ancient design notes",
@@ -49,10 +49,10 @@ test(
     await t3.open(ancient);
     await screen.getByText("Ancient work", { exact: true }).waitFor();
     await screen.getByRole("button", "Toggle right panel", { exact: true }).tap();
-    await screen.getByRole("button", "Files F", { exact: true }).tap();
-    const closeFiles = screen.getByRole("button", "Close Files", { exact: true });
-    await closeFiles.tap();
-    await closeFiles.waitFor({ state: "hidden" });
+    await screen.getByRole("treeitem", "notes.txt").tap();
+    const closeFile = screen.getByRole("button", "Close notes.txt", { exact: true });
+    await closeFile.tap();
+    await closeFile.waitFor({ state: "hidden" });
 
     await t3.open(newer.at(-1)!);
     await screen.getByText("first", { exact: true }).waitFor();
@@ -83,7 +83,7 @@ test(
       await expect(screen.getByText("Ancient work", { exact: true })).toBeVisible({
         timeout: 10_000,
       });
-      await expect(closeFiles).toBeVisible();
+      await expect(closeFile).toBeVisible();
     } finally {
       await app.screenshot("after-reopen-closed-tab");
     }

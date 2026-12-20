@@ -683,7 +683,7 @@ function PaneGroup({
       <div
         ref={setColumn}
         data-chat-column
-        className="flex min-h-0 min-w-0 flex-1 flex-col [&:has(+[data-preview-panel-maximized=true])]:hidden"
+        className="flex min-h-0 min-w-0 flex-1 flex-col [&:has(~[data-preview-panel-maximized=true])]:hidden"
       >
         <div ref={root} className="relative flex min-h-0 min-w-0 flex-1">
           {renderPane(tree)}

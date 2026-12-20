@@ -3,10 +3,10 @@ import { EnvironmentId, RunId, ThreadId } from "@t3tools/contracts";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 
 import { useClosedViewStore } from "./closedViewStore";
+import { placeMainBrowser } from "./mainBrowserTabs";
 import {
   hostRightPanel,
   isPreviewFileSurface,
-  migratePersistedRightPanelState,
   pullRequestSurface,
   pullRequestSurfaceId,
   withPullRequestUrlHost,
@@ -130,7 +130,7 @@ describe("rightPanelStore", () => {
     const persisted = JSON.parse(
       JSON.stringify({ byThreadKey: useRightPanelStore.getState().byThreadKey }),
     );
-    useRightPanelStore.setState(migratePersistedRightPanelState(persisted));
+    useRightPanelStore.setState(persisted);
     store.openDevice(refA, target, true);
     expect(
       selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA).surfaces.some(
@@ -146,10 +146,12 @@ describe("rightPanelStore", () => {
   });
 
   const completedDiff = { kind: "diff", turnId: RunId.make("turn-1") } as const;
+  const linkedItemsOffer = { kind: "linked-items", key: "pr-1" } as const;
   const linkedPullRequest = pullRequestSurface({
     projectId: "project-a",
     repository: "pingdotgg/t3code",
     number: 42,
+    own: true,
   });
 
   it.each([
@@ -186,9 +188,7 @@ describe("rightPanelStore", () => {
 
     expect(store.openProactive(refA, completedDiff, revision)).toBe(false);
     expect(store.openProactive(refA, linkedPullRequest, revision)).toBe(false);
-    expect(
-      store.openProactive(refA, { id: "pull-requests", kind: "pull-requests" }, revision),
-    ).toBe(false);
+    expect(store.openProactive(refA, linkedItemsOffer, revision)).toBe(false);
     const { isOpen, activeSurfaceId, surfaces } = selectThreadRightPanelState(
       useRightPanelStore.getState().byThreadKey,
       refA,
@@ -201,18 +201,23 @@ describe("rightPanelStore", () => {
   });
 
   it.each([
-    { name: "Linked items", surface: { id: "pull-requests", kind: "pull-requests" } as const },
-    { name: "linked pull request", surface: linkedPullRequest },
+    { name: "Linked items", offer: linkedItemsOffer },
+    { name: "pull request", offer: linkedPullRequest },
   ])(
-    "keeps a closed proactive $name tab closed when the thread is revisited",
-    async ({ surface }) => {
+    "keeps a closed proactive $name view closed when the thread is revisited",
+    async ({ offer }) => {
       const store = useRightPanelStore.getState();
-      expect(store.openProactive(refA, surface, store.getUserActionRevision(refA))).toBe(true);
+      expect(store.openProactive(refA, offer, store.getUserActionRevision(refA))).toBe(true);
+      expect(store.openProactive(refA, completedDiff, store.getUserActionRevision(refA))).toBe(
+        false,
+      );
 
-      store.closeSurface(refA, surface.id);
+      store.close(refA);
       await reloadRightPanelStore();
-      expect(store.openProactive(refA, surface, store.getUserActionRevision(refA))).toBe(false);
-      expect(selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA)).toBeNull();
+      expect(store.openProactive(refA, offer, store.getUserActionRevision(refA))).toBe(false);
+      expect(
+        selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA).isOpen,
+      ).toBe(false);
     },
   );
 
@@ -259,16 +264,6 @@ describe("rightPanelStore", () => {
       existingDiff,
     );
     store.closeSurface(refA, "diff");
-    await reloadRightPanelStore();
-    expect(store.openProactive(refA, completedWhileOpen, store.getUserActionRevision(refA))).toBe(
-      false,
-    );
-    expect(selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA)).toBeNull();
-
-    // A later storage migration must preserve the dismissal, just like an ordinary reload.
-    const { storage, name, version } = useRightPanelStore.persist.getOptions();
-    const persisted = await storage!.getItem(name!);
-    await storage!.setItem(name!, { ...persisted!, version: version! - 1 });
     await reloadRightPanelStore();
     expect(store.openProactive(refA, completedWhileOpen, store.getUserActionRevision(refA))).toBe(
       false,
@@ -361,49 +356,6 @@ describe("rightPanelStore", () => {
     );
   });
 
-  it("keeps saved linked threads it can show and drops surfaces it cannot", () => {
-    const linked = {
-      id: "linked-thread:stale-id",
-      kind: "linked-thread",
-      viaEnvironmentId: "env-1",
-      environmentId: "env-b",
-      threadId: "there",
-      label: "fs-17",
-    };
-    const migrated = migratePersistedRightPanelState({
-      byThreadKey: {
-        "env-1:thread-A": {
-          isOpen: true,
-          activeSurfaceId: "linked-thread:stale-id",
-          surfaces: [
-            linked,
-            { ...linked, id: "linked-thread:no-thread", threadId: undefined },
-            { id: "hologram:1", kind: "hologram" },
-            null,
-            { id: "diff", kind: "diff" },
-          ],
-        },
-      },
-    });
-    expect(selectThreadRightPanelState(migrated.byThreadKey, refA)).toEqual({
-      isOpen: true,
-      // The saved id no longer names a surface, so the first one left is shown.
-      activeSurfaceId: "linked-thread:env-1:env-b:there",
-      surfaces: [
-        {
-          id: "linked-thread:env-1:env-b:there",
-          kind: "linked-thread",
-          viaEnvironmentId: "env-1",
-          environmentId: "env-b",
-          threadId: "there",
-          label: "fs-17",
-          title: null,
-        },
-        { id: "diff", kind: "diff" },
-      ],
-    });
-  });
-
   it("opens a side chat or subagent once per thread, and never the panel's own thread", () => {
     const store = useRightPanelStore.getState();
     const child = ThreadId.make("child");
@@ -413,7 +365,28 @@ describe("rightPanelStore", () => {
     store.openThread(refA, refA.threadId);
     const panel = selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA);
     expect(panel.surfaces.map((surface) => surface.id)).toEqual(["thread:child", "diff"]);
-    expect(panel.activeSurfaceId).toBe("thread:child");
+    expect(panel).toMatchObject({ activeIcon: "side-chat", activeSurfaceId: "thread:child" });
+  });
+
+  it("shows a subagent's thread beside the other tools, not among the side chats", () => {
+    const store = useRightPanelStore.getState();
+    const panel = () =>
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA);
+    store.openThread(refA, ThreadId.make("side"));
+    store.open(refA, "subagents");
+    store.openThread(refA, ThreadId.make("agent"), "subagent");
+    expect(panel()).toMatchObject({ activeIcon: "others", activeSurfaceId: "thread:agent" });
+    store.closeSurface(refA, "thread:agent");
+    expect(panel()).toMatchObject({ isOpen: true, activeSurfaceId: "subagents" });
+    store.showIcon(refA, "side-chat");
+    expect(panel().activeSurfaceId).toBe("thread:side");
+
+    // Opened again as another kind of tab, it moves to that icon. A citation names no kind.
+    store.openThread(refA, ThreadId.make("agent"), "subagent");
+    store.openThread(refA, ThreadId.make("agent"), "linked");
+    expect(panel()).toMatchObject({ activeIcon: "linked-items", activeSurfaceId: "thread:agent" });
+    store.openThread(refA, ThreadId.make("agent"));
+    expect(panel().activeIcon).toBe("linked-items");
   });
 
   // regression: a Source PR in a GitHub checkout opened as a GitHub PR "not found"
@@ -424,7 +397,6 @@ describe("rightPanelStore", () => {
       number: 49038,
       url: "https://source.tanstack.com/@pingdotgg/t3code/pull/49038",
     };
-    const hosted = pullRequestSurface({ ...sourcePullRequest, host: "source.tanstack.com" });
     expect(withPullRequestUrlHost(sourcePullRequest)).toEqual({
       ...sourcePullRequest,
       host: "source.tanstack.com",
@@ -432,63 +404,6 @@ describe("rightPanelStore", () => {
     expect(withPullRequestUrlHost({ ...sourcePullRequest, host: "github.com" }).host).toBe(
       "github.com",
     );
-
-    const hostless = { ...sourcePullRequest, id: pullRequestSurfaceId(sourcePullRequest) };
-    const migrated = migratePersistedRightPanelState({
-      byThreadKey: {
-        "env-1:thread-A": {
-          isOpen: true,
-          activeSurfaceId: hostless.id,
-          surfaces: [{ ...hostless, kind: "pull-request" }],
-        },
-      },
-    });
-    const panel = selectThreadRightPanelState(migrated.byThreadKey, refA);
-    expect(panel.surfaces).toEqual([hosted]);
-    expect(panel.activeSurfaceId).toBe(hosted.id);
-
-    // Saved beside the hosted tab of the same PR, the two become one, keeping the active tab.
-    const both = migratePersistedRightPanelState({
-      byThreadKey: {
-        "env-1:thread-A": {
-          isOpen: true,
-          activeSurfaceId: hostless.id,
-          surfaces: [
-            { ...hosted, detailTab: "summary" },
-            { ...hostless, kind: "pull-request", detailTab: "code" },
-          ],
-        },
-      },
-    });
-    const merged = selectThreadRightPanelState(both.byThreadKey, refA);
-    expect(merged.surfaces).toEqual([{ ...hosted, detailTab: "code" }]);
-    expect(merged.activeSurfaceId).toBe(hosted.id);
-  });
-
-  it("keeps side chat tabs saved before they became thread surfaces", () => {
-    const migrated = migratePersistedRightPanelState({
-      byThreadKey: {
-        "env-1:thread-A": {
-          isOpen: true,
-          activeSurfaceId: "side-chat:side",
-          surfaces: [
-            { id: "diff", kind: "diff" },
-            { id: "side-chat:side", kind: "side-chat", threadId: "side" },
-            { id: "side-chat:gone", kind: "side-chat" },
-            { id: "thread:stale", kind: "thread", threadId: "sub" },
-          ],
-        },
-      },
-    });
-    expect(selectThreadRightPanelState(migrated.byThreadKey, refA)).toEqual({
-      isOpen: true,
-      activeSurfaceId: "thread:side",
-      surfaces: [
-        { id: "diff", kind: "diff" },
-        { id: "thread:side", kind: "thread", threadId: "side" },
-        { id: "thread:sub", kind: "thread", threadId: "sub" },
-      ],
-    });
   });
 
   it("walks a folder browser up and back down in one tab", () => {
@@ -534,7 +449,9 @@ describe("rightPanelStore", () => {
     useRightPanelStore.getState().openFile(refA, "src/index.ts");
     useRightPanelStore.getState().openFile(refA, "README.md");
 
-    expect(selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA)).toEqual({
+    expect(
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA),
+    ).toMatchObject({
       isOpen: true,
       activeSurfaceId: "file:README.md",
       surfaces: [
@@ -609,85 +526,6 @@ describe("rightPanelStore", () => {
     }
   });
 
-  it("validates persisted file tabMode values and caps preview tabs to one per thread", () => {
-    const migrated = migratePersistedRightPanelState({
-      byThreadKey: {
-        "env-1:thread-A": {
-          isOpen: true,
-          activeSurfaceId: "file:src/second.ts",
-          surfaces: [
-            {
-              id: "attachment:att-1",
-              kind: "file",
-              relativePath: "README.md",
-              revealLine: null,
-              revealRequestId: 0,
-              tabMode: "preview",
-              attachment: {
-                type: "file",
-                id: "att-1",
-                name: "README.md",
-                mimeType: "text/markdown",
-                sizeBytes: 12,
-              },
-            },
-            {
-              id: 123,
-              kind: "file",
-              relativePath: "src/malformed.ts",
-              revealLine: null,
-              revealRequestId: 0,
-              tabMode: "preview",
-            },
-            {
-              id: "file:src/kept.ts",
-              kind: "file",
-              relativePath: "src/kept.ts",
-              revealLine: null,
-              revealRequestId: 1,
-              tabMode: "kept",
-            },
-            {
-              id: "file:src/invalid.ts",
-              kind: "file",
-              relativePath: "src/invalid.ts",
-              revealLine: null,
-              revealRequestId: 2,
-              tabMode: "bogus",
-            },
-            {
-              id: "file:src/first.ts",
-              kind: "file",
-              relativePath: "src/first.ts",
-              revealLine: null,
-              revealRequestId: 3,
-              tabMode: "preview",
-            },
-            {
-              id: "file:src/second.ts",
-              kind: "file",
-              relativePath: "src/second.ts",
-              revealLine: null,
-              revealRequestId: 4,
-              tabMode: "preview",
-            },
-          ],
-        },
-      },
-    });
-    const surfaces = migrated.byThreadKey["env-1:thread-A"]?.surfaces ?? [];
-    expect(surfaces.filter(isPreviewFileSurface).map((surface) => surface.id)).toEqual([
-      "file:src/second.ts",
-    ]);
-    for (const surface of surfaces) {
-      if (surface.id === "file:src/second.ts") {
-        expect(surface).toMatchObject({ tabMode: "preview" });
-      } else {
-        expect(surface).not.toHaveProperty("tabMode");
-      }
-    }
-  });
-
   it("keeps a workspace file preview when an attachment shares its name", () => {
     const store = useRightPanelStore.getState();
     const state = () =>
@@ -723,7 +561,9 @@ describe("rightPanelStore", () => {
     useRightPanelStore.getState().openFile(refA, "src/index.ts", 87);
     expect(requestId()).toBeGreaterThan(first);
 
-    expect(selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA)).toEqual({
+    expect(
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA),
+    ).toMatchObject({
       isOpen: true,
       activeSurfaceId: "file:src/index.ts",
       surfaces: [
@@ -739,7 +579,9 @@ describe("rightPanelStore", () => {
 
     useRightPanelStore.getState().openFile(refA, "src/index.ts");
 
-    expect(selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA)).toEqual({
+    expect(
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA),
+    ).toMatchObject({
       isOpen: true,
       activeSurfaceId: "file:src/index.ts",
       surfaces: [
@@ -866,7 +708,9 @@ describe("rightPanelStore", () => {
     store.reconcileFileSurfaces(refB, false);
     unsubscribe();
     expect(writes).toBe(1);
-    expect(selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA)).toEqual({
+    expect(
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA),
+    ).toMatchObject({
       isOpen: true,
       activeSurfaceId: "diff",
       surfaces: [{ id: "diff", kind: "diff" }],
@@ -991,5 +835,153 @@ describe("rightPanelStore", () => {
       "diff",
       "file:src/next.ts",
     ]);
+  });
+
+  it("remembers each icon's tab and keeps closes and background tabs within their icon", () => {
+    const store = useRightPanelStore.getState();
+    const state = () =>
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA);
+
+    store.toggleVisibility(refA);
+    expect(state()).toMatchObject({ isOpen: true, activeIcon: "files", activeSurfaceId: "files" });
+
+    store.openTerminal(refA, "term-1");
+    store.openTerminal(refA, "term-2");
+    store.activateSurface(refA, "terminal:term-1");
+    store.open(refA, "diff");
+    store.showIcon(refA, "others");
+    expect(state()).toMatchObject({ activeIcon: "others", activeSurfaceId: "terminal:term-1" });
+
+    store.showIcon(refA, "side-chat");
+    expect(state()).toMatchObject({ isOpen: true, activeIcon: "side-chat", activeSurfaceId: null });
+    store.reconcileBrowserSurfaces(refA, ["agent-browser"]);
+    expect(state()).toMatchObject({ isOpen: true, activeIcon: "side-chat", activeSurfaceId: null });
+
+    store.showIcon(refA, "others");
+    store.closeSurface(refA, "terminal:term-1");
+    expect(state().activeSurfaceId).toBe("terminal:term-2");
+    store.closeSurfaces(refA, ["terminal:term-2", "browser:agent-browser"]);
+    expect(state()).toMatchObject({ isOpen: false, activeSurfaceId: null });
+    expect(state().surfaces.map((surface) => surface.id)).toEqual(["files", "diff"]);
+    store.toggleVisibility(refA);
+    expect(state()).toMatchObject({ isOpen: true, activeIcon: "files" });
+  });
+
+  it("returns Linked items to its list when its last tab closes or the list is asked for", () => {
+    const store = useRightPanelStore.getState();
+    const state = () =>
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA);
+    const list = { isOpen: true, activeIcon: "linked-items", activeSurfaceId: null };
+    const issue = (key: string) => ({ projectId: "p", tracker: "github", scope: "o/r", key });
+
+    store.openIssue(refA, issue("1"));
+    const firstId = state().activeSurfaceId!;
+    store.closeSurface(refA, firstId);
+    expect(state()).toMatchObject({ ...list, surfaces: [] });
+
+    store.close(refA);
+    store.toggleVisibility(refA);
+    expect(state()).toMatchObject(list);
+
+    store.openIssue(refA, issue("1"));
+    store.showIcon(refA, "files");
+    store.showIcon(refA, "linked-items");
+    expect(state()).toMatchObject({ activeIcon: "linked-items", activeSurfaceId: firstId });
+
+    // The list keeps the tabs open, and is what the icon returns to from then on.
+    store.showLinkedItems(refA);
+    expect(state()).toMatchObject({ ...list, surfaces: [{ id: firstId }] });
+    store.open(refA, "diff");
+    store.showIcon(refA, "linked-items");
+    expect(state()).toMatchObject({ ...list, surfaces: [{ id: firstId }, { id: "diff" }] });
+  });
+
+  it("keeps the thread's own pull request apart from linked ones", () => {
+    const store = useRightPanelStore.getState();
+    const state = () =>
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA);
+    const target = { projectId: "project-a", repository: "pingdotgg/t3code", number: 42 };
+
+    store.openPullRequest(refA, { ...target, own: true });
+    expect(state().activeIcon).toBe("pull-request");
+    store.openPullRequest(refA, target);
+    expect(state().activeIcon).toBe("linked-items");
+    expect(state().surfaces).toHaveLength(2);
+
+    // A new pull request on the branch takes the icon over; the icon has no tabs.
+    store.openPullRequest(refA, { ...target, number: 43, own: true });
+    expect(state().activeIcon).toBe("pull-request");
+    expect(
+      state().surfaces.map((surface) => surface.kind === "pull-request" && surface.number),
+    ).toEqual([42, 43]);
+
+    store.open(refA, "diff");
+    store.showIcon(refA, "pull-request", true);
+    expect(state()).toMatchObject({ activeIcon: "pull-request", activeSurfaceId: null });
+  });
+
+  it("opens workflow runs as tabs of Others beside the panel's other tabs", () => {
+    const store = useRightPanelStore.getState();
+    const state = () =>
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA);
+    const run = (runId: string, title: string) => ({ environmentId: "env-1", runId, title });
+
+    store.open(refA, "diff");
+    store.openTerminal(refA, "term-1");
+    store.openWorkflowRun(refA, run("run-1", "Triage"));
+    store.openWorkflowRun(refA, run("run-2", "Review"));
+    store.open(refA, "diff");
+    store.openWorkflowRun(refA, run("run-1", "Triage #12"));
+    expect(state()).toMatchObject({
+      isOpen: true,
+      activeIcon: "others",
+      activeSurfaceId: "workflow-run:env-1:run-1",
+    });
+    expect(state().surfaces.map((surface) => surface.id)).toEqual([
+      "diff",
+      "terminal:term-1",
+      "workflow-run:env-1:run-1",
+      "workflow-run:env-1:run-2",
+    ]);
+    expect(state().surfaces[2]).toMatchObject({ title: "Triage #12" });
+  });
+
+  it("closes when its last tool tab moves to the main view and shows it under Others on return", () => {
+    const store = useRightPanelStore.getState();
+    const state = () =>
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA);
+    store.open(refA, "diff");
+
+    store.openTerminal(refA, "term-1");
+    store.closeTerminal(refA, "terminal:term-1", "term-1");
+    expect(state()).toMatchObject({ isOpen: false, activeSurfaceId: null });
+    store.openTerminal(refA, "term-1");
+    expect(state()).toMatchObject({
+      isOpen: true,
+      activeIcon: "others",
+      activeSurfaceId: "terminal:term-1",
+    });
+    store.closeSurface(refA, "terminal:term-1");
+
+    store.openBrowser(refA, "tab-1");
+    placeMainBrowser(refA, "tab-1");
+    expect(state()).toMatchObject({ isOpen: false, activeSurfaceId: null });
+    store.openBrowser(refA, "tab-1");
+    expect(state()).toMatchObject({
+      isOpen: true,
+      activeIcon: "others",
+      activeSurfaceId: "browser:tab-1",
+    });
+  });
+
+  it("drops panel state saved before Linked items had a list of its own", async () => {
+    const store = useRightPanelStore.getState();
+    store.open(refA, "diff");
+    const { storage, name } = useRightPanelStore.persist.getOptions();
+    const persisted = await storage!.getItem(name!);
+    useRightPanelStore.setState(useRightPanelStore.getInitialState());
+    await storage!.setItem(name!, { ...persisted!, version: 18 });
+    await useRightPanelStore.persist.rehydrate();
+    expect(useRightPanelStore.getState().byThreadKey).toEqual({});
   });
 });
