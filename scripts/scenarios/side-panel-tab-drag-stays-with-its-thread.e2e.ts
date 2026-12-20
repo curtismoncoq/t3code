@@ -7,19 +7,19 @@ test(
   "Dragging a side-panel tab cannot reorder the tabs in another thread",
   WEB,
   async ({ t3, app, browser, screen }) => {
-    const project = await t3.project("demo", { "first.txt": "1", "second.txt": "2" });
+    const project = await t3.project("demo");
     const first = await t3.thread({ project, title: "First panel thread", messages: ["Start"] });
     const second = await t3.thread({ project, title: "Second panel thread", messages: ["Start"] });
     await browser.setViewport({ width: 1440, height: 900 });
     await t3.open(first);
     const openTabs = async () => {
       await screen.getByRole("button", "Toggle right panel", { exact: true }).tap();
-      for (const name of ["first.txt", "second.txt"]) {
-        await browser.keyboard.press("ControlOrMeta+p");
-        await screen.getByPlaceholder("Search files…").fill(name);
-        await screen.getByRole("option", name, { exact: false }).tap();
-        await screen.getByRole("button", `Close ${name}`, { exact: true }).waitFor();
-      }
+      await screen.getByRole("button", "Others", { exact: true }).tap();
+      await screen.getByRole("button", /^Terminal/).tap();
+      await screen.getByRole("button", "Close Terminal 1", { exact: true }).waitFor();
+      await screen.getByRole("button", "Add panel surface", { exact: true }).tap();
+      await screen.getByRole("menuitem", /^Terminal/).tap();
+      await screen.getByRole("button", "Close Terminal 2", { exact: true }).waitFor();
     };
     await openTabs();
     await browser.locator(`[data-sidebar-row$=":${second.threadId}"]`).click();
@@ -36,7 +36,7 @@ test(
         ),
       );
     const [left, right] = await tabs();
-    if (left?.label !== "first.txt" || right?.label !== "second.txt")
+    if (left?.label !== "Terminal 1" || right?.label !== "Terminal 2")
       throw new Error("The tabs did not open");
 
     await browser.mouse.move(left.x, left.y);
@@ -46,18 +46,18 @@ test(
     await expect.poll(async () => (await tabs())[1]?.x ?? right.x).toBeLessThan(right.x - 5);
     await browser.keyboard.press("ControlOrMeta+[");
     await browser.waitForURL(new RegExp(first.threadId.split(":")[1]!));
-    await screen.getByRole("button", "Close first.txt", { exact: true }).waitFor();
+    await screen.getByRole("button", "Close Terminal 1", { exact: true }).waitFor();
     const beforeDrop = (await tabs()).map((tab) => tab.label).join(", ");
-    if (beforeDrop !== "first.txt, second.txt")
+    if (beforeDrop !== "Terminal 1, Terminal 2")
       throw new Error("The first thread's tabs did not load");
     await browser.mouse.up();
 
     await app.screenshot("first-thread-after-tab-drag");
-    expect((await tabs()).map((tab) => tab.label)).toEqual(["first.txt", "second.txt"]);
+    expect((await tabs()).map((tab) => tab.label)).toEqual(["Terminal 1", "Terminal 2"]);
 
     const [firstLeft, firstRight] = await tabs();
     if (!firstLeft || !firstRight) throw new Error("The first thread's tabs did not load");
     await screen.swipe({ from: firstLeft, to: firstRight, duration: 700 });
-    await expect.poll(async () => (await tabs())[0]?.label).toBe("second.txt");
+    await expect.poll(async () => (await tabs())[0]?.label).toBe("Terminal 2");
   },
 );

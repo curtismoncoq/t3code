@@ -1,6 +1,7 @@
 import type { LineAnnotation, SelectedLineRange } from "@pierre/diffs";
 import { msg } from "gt-react";
 import { m, type MessageResolver } from "~/i18n/messages";
+import type { ReviewCommentContext } from "~/reviewCommentContext";
 
 export interface FileCommentAnnotationEntry {
   id: string;
@@ -67,4 +68,21 @@ export function promptFileCommentEntries(
   promptCommentIds: ReadonlySet<string>,
 ): FileCommentAnnotationEntry[] {
   return entries.filter((entry) => entry.kind === "draft" || promptCommentIds.has(entry.id));
+}
+
+/** The comments on a file that are still in the prompt, for when its view mounts again. */
+export function savedFileCommentAnnotations(
+  relativePath: string,
+  promptComments: ReadonlyArray<ReviewCommentContext>,
+): FileCommentLineAnnotation[] {
+  const entriesByLine = new Map<number, FileCommentAnnotationEntry[]>();
+  for (const { id, sectionId, startIndex, endIndex, text } of promptComments) {
+    // Without text it is a quote, which shows in the prompt only.
+    if (sectionId !== `file:${relativePath}` || text === "") continue;
+    const endLine = endIndex + 1;
+    const entries = entriesByLine.get(endLine) ?? [];
+    entries.push({ id, kind: "comment", startLine: startIndex + 1, endLine, text });
+    entriesByLine.set(endLine, entries);
+  }
+  return [...entriesByLine].map(([lineNumber, entries]) => ({ lineNumber, metadata: { entries } }));
 }

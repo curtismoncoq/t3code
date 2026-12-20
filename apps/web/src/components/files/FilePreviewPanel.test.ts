@@ -5,11 +5,7 @@ import type { ScopedThreadRef } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 import { remapFileCommentAnnotations } from "./fileCommentAnnotations";
 import { resolveEditorSelectedLineRange } from "./FileSelectionToolbar";
-import {
-  resolveFilePreviewPath,
-  shouldShowFileExplorer,
-  workspaceAssetResource,
-} from "./filePreviewMode";
+import { resolveFilePreviewPath, workspaceAssetResource } from "./filePreviewMode";
 
 describe("file comment annotations", () => {
   it("keeps an annotation range attached when Pierre remaps its anchor line", () => {
@@ -54,13 +50,7 @@ describe("resolveFilePreviewPath", () => {
     ["/repo/project", null],
     ["/repo/project/src/main.ts", "/repo/project/src/main.ts"],
   ])("opens %s in the appropriate workspace surface", (path, expected) => {
-    const relativePath = resolveFilePreviewPath(path, "/repo/project");
-    expect(relativePath).toBe(expected);
-    if (expected === null) {
-      expect(
-        shouldShowFileExplorer({ relativePath, explorerOpen: false, attachmentOpen: false }),
-      ).toBe(true);
-    }
+    expect(resolveFilePreviewPath(path, "/repo/project")).toBe(expected);
   });
 });
 

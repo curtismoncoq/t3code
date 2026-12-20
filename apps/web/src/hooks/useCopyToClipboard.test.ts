@@ -189,16 +189,11 @@ describe("resolveActiveReferenceCopyTarget", () => {
     ).toBeNull();
   });
 
-  it("copies file and folder paths for file and files surfaces", () => {
+  it("copies the shown file's path, or the folder's when only the file tree is open", () => {
     expect(
       resolveActiveReferenceCopyTarget({
-        activeSurface: {
-          id: "file:src/app.ts",
-          kind: "file",
-          relativePath: "src/app.ts",
-          revealLine: null,
-          revealRequestId: 0,
-        },
+        activeSurface: { id: "files", kind: "files" },
+        shownFile: { path: "src/app.ts" },
         workspaceRoot: "/repo",
         thread,
       }),

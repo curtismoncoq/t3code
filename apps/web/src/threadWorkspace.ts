@@ -14,6 +14,7 @@ import { FocusedTab, PaneLayout, paneFocusStorageKey, panesStorageKey } from "./
 import { appAtomRegistry } from "./rpc/atomRegistry";
 import { environmentThreadShells } from "./state/threads";
 import type { MainBrowser } from "./mainBrowserTabs";
+import { mainFileName, type MainFile } from "./mainFileTabs";
 import type { MainTerminal } from "./mainTerminalTabs";
 import type { ThreadShell } from "./types";
 
@@ -73,7 +74,7 @@ const workspaceOwner = Atom.family((key: string | null) =>
   }),
 );
 
-const workspaceMembers = Atom.family((key: string) =>
+const workspaceMembers = Atom.family((key: string | null) =>
   Atom.withEquality(
     Atom.make((get): readonly ThreadShell[] => {
       const owner = get(workspaceOwner(key));
@@ -87,11 +88,21 @@ export function useWorkspaceOwner<T extends ThreadShell | null>(thread: T) {
   return useAtomValue(workspaceOwner(thread && threadShellKey(thread))) ?? thread;
 }
 
+interface ThreadWorkspace {
+  workspace: string;
+  grouped: boolean;
+  section: ReturnType<typeof workspaceSection>;
+  threads: ThreadShell[];
+}
+
 /** The workspace `source` shows in, with the threads that get a tab there. */
-export function useThreadWorkspace(source: ThreadShell) {
-  const members = useAtomValue(workspaceMembers(threadShellKey(source)));
+export function useThreadWorkspace(source: ThreadShell): ThreadWorkspace;
+export function useThreadWorkspace(source: ThreadShell | null): ThreadWorkspace | null;
+export function useThreadWorkspace(source: ThreadShell | null) {
+  const members = useAtomValue(workspaceMembers(source && threadShellKey(source)));
   const now = new Date(useSnoozeWakeClock(members)).toISOString();
-  const owner = useWorkspaceOwner(source) ?? source;
+  const owner = useWorkspaceOwner(source);
+  if (!source || !owner) return null;
   const section = workspaceSection(owner, now);
   return {
     workspace: workspaceKey(owner.group?.id, section) ?? threadShellKey(owner),
@@ -167,6 +178,7 @@ export function workspaceTabs(
   current: string,
   terminals: Record<string, MainTerminal>,
   browsers: Record<string, MainBrowser> = {},
+  files: Record<string, MainFile> = {},
 ) {
   const owners = new Map(members.map((thread) => [threadShellKey(thread), thread]));
   const items: Array<{
@@ -175,6 +187,7 @@ export function workspaceTabs(
     title: string;
     terminal?: MainTerminal;
     browser?: MainBrowser;
+    file?: MainFile;
   }> = members.map((thread) => ({ key: threadShellKey(thread), thread, title: thread.title }));
   for (const terminal of Object.values(terminals)) {
     const thread = owners.get(terminal.owner);
@@ -183,6 +196,10 @@ export function workspaceTabs(
   for (const browser of Object.values(browsers)) {
     const thread = owners.get(browser.owner);
     if (thread) items.push({ key: browser.key, thread, title: "", browser });
+  }
+  for (const file of Object.values(files)) {
+    const thread = owners.get(file.owner);
+    if (thread) items.push({ key: file.key, thread, title: mainFileName(file), file });
   }
   const pinned = new Set(layout.pinned);
   const hidden = new Set(layout.hidden);

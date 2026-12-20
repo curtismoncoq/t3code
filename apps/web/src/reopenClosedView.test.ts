@@ -1,3 +1,4 @@
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
   DEFAULT_CLIENT_SETTINGS,
   type PreviewSessionSnapshot,
@@ -9,6 +10,7 @@ import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import * as previewRuntime from "./browser/previewRuntime";
 import { type ClosedViewEntry, useClosedViewStore } from "./closedViewStore";
 import { __setClientSettingsForTests } from "./hooks/useSettings";
+import { useMainFiles } from "./mainFileTabs";
 import { readThreadPreviewState, resetPreviewStateForTests } from "./previewStateStore";
 import { planNextReopen, type ReopenOwnerState, reopenClosedView } from "./reopenClosedView";
 import {
@@ -38,59 +40,29 @@ beforeEach(() => {
   __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
   resetPreviewStateForTests();
   useClosedViewStore.setState({ entries: [] });
+  useMainFiles.setState({ tabs: {} });
   useRightPanelStore.setState({ byThreadKey: {}, userActionRevisionByThreadKey: {} });
 });
 
 describe("reopenClosedView", () => {
-  it.each([{ relativePath: "src/app.ts", line: 18, folderTrail: undefined }])(
-    "restores the captured file or folder tab at '$relativePath'",
-    async ({ relativePath, line, folderTrail }) => {
-      const panels = useRightPanelStore.getState();
-      if (folderTrail === undefined) panels.openFile(threadRef, relativePath, line ?? undefined);
-      else {
-        panels.openFile(threadRef, folderTrail);
-        panels.navigateFolder(threadRef, `file:${folderTrail}`, relativePath, folderTrail);
-      }
-      const expected =
-        relativePath === ""
-          ? { kind: "files", id: "files", folderTrail }
-          : {
-              kind: "file",
-              id: `file:${relativePath}`,
-              relativePath,
-              revealLine: line,
-              revealRequestId: expect.any(Number),
-              ...(folderTrail === undefined ? {} : { folderTrail }),
-            };
-      const before = selectThreadRightPanelState(
-        useRightPanelStore.getState().byThreadKey,
-        threadRef,
-      );
-      expect(before.surfaces).toEqual([expected]);
-      panels.closeSurface(threadRef, expected.id);
-      expect(
-        selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, threadRef).surfaces,
-      ).toEqual([]);
-      const entries = useClosedViewStore.getState().entries;
-      expect(entries).toEqual([
-        { id: expect.any(String), kind: "panel-tab", threadRef, surface: expected },
-      ]);
-      const openPreview = vi.fn();
-      const reopened = await reopenClosedView(entries[0]!, {
-        openPreview,
-        workspaceAvailable: true,
-      });
-      expect(reopened).toBe(true);
-      const state = selectThreadRightPanelState(
-        useRightPanelStore.getState().byThreadKey,
-        threadRef,
-      );
-      expect(state.isOpen).toBe(true);
-      expect(state.activeSurfaceId).toBe(expected.id);
-      expect(state.surfaces).toEqual([expected]);
-      expect(openPreview).not.toHaveBeenCalled();
-    },
-  );
+  it("reopens a closed file at the line it showed, as a tab that stays", async () => {
+    const openPreview = vi.fn();
+    const onMainTab = vi.fn();
+    const reopened = await reopenClosedView(
+      { kind: "file-tab", threadRef, file: { path: "src/app.ts", revealLine: 18 } },
+      { openPreview, onMainTab, workspaceAvailable: true },
+    );
+    expect(reopened).toBe(true);
+    const [tab] = Object.values(useMainFiles.getState().tabs);
+    expect(tab).toMatchObject({
+      owner: scopedThreadKey(threadRef),
+      path: "src/app.ts",
+      revealLine: 18,
+      preview: false,
+    });
+    expect(onMainTab).toHaveBeenCalledExactlyOnceWith(tab!.key);
+    expect(openPreview).not.toHaveBeenCalled();
+  });
 
   it("recreates a server browser tab with its saved URL, viewport, profile, zoom and appearance, then selects its new ID", async () => {
     using _runtime = vi.spyOn(previewRuntime, "previewRuntimeFor").mockReturnValue("server");
@@ -132,6 +104,7 @@ describe("planNextReopen", () => {
     sideChatExists: true,
     shellLive: true,
     panel: { isOpen: false, activeSurfaceId: null, surfaces: [] },
+    fileOpen: false,
   };
   const openDiff: ThreadRightPanelState = {
     isOpen: true,

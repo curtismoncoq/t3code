@@ -26,6 +26,7 @@ import type { DiffPanelSelection } from "../diffPanelStore";
 import { type ClipboardTarget, writeTextToClipboard } from "../hooks/useCopyToClipboard";
 import { m, type MessageResolver } from "../i18n/messages";
 import { linkedThreadTitle } from "../linkedThreadSurface";
+import type { MainFileTarget } from "../mainFileTabs";
 import type { RightPanelSurface } from "../rightPanelStore";
 
 const COPY_FEEDBACK_TOAST_TIMEOUT_MS = 2_500;
@@ -59,6 +60,8 @@ export interface ActiveReferenceCopyTarget {
 
 export interface ResolveActiveReferenceCopyTargetInput {
   readonly activeSurface: RightPanelSurface | null;
+  /** The file the main view shows. */
+  readonly shownFile?: MainFileTarget | undefined;
   readonly browserUrl?: string | null | undefined;
   readonly pullRequestUrl?: string | null | undefined;
   readonly issueUrl?: string | null | undefined;
@@ -186,13 +189,18 @@ function filePathCopyTarget(
 /**
  * Resolves what `thread.copyReference` (Cmd/Ctrl+Shift+C) should copy.
  * An open right-panel surface with its own URL, path, commit, or thread takes priority;
- * otherwise this falls back to the active thread's linked PR or thread link.
+ * otherwise this falls back to the file the main view shows, then to the active thread's linked PR
+ * or thread link.
  */
 export function resolveActiveReferenceCopyTarget(
   input: ResolveActiveReferenceCopyTargetInput,
   resolve: MessageResolver = m,
 ): ActiveReferenceCopyTarget | null {
-  const { activeSurface } = input;
+  const { activeSurface, shownFile } = input;
+  const shownFileTarget =
+    shownFile && !shownFile.attachment && shownFile.path.trim().length > 0
+      ? filePathCopyTarget(shownFile.path, input.workspaceRoot, resolve)
+      : null;
   if (activeSurface !== null) {
     switch (activeSurface.kind) {
       case "preview": {
@@ -239,16 +247,9 @@ export function resolveActiveReferenceCopyTarget(
           failureTitle: resolve(msg("Failed to copy issue link")),
         };
       }
-      case "file": {
-        if (
-          activeSurface.attachment === undefined &&
-          activeSurface.relativePath.trim().length > 0
-        ) {
-          return filePathCopyTarget(activeSurface.relativePath, input.workspaceRoot, resolve);
-        }
-        break;
-      }
       case "files": {
+        // The tree beside a file is how it was opened, so the file is what to copy.
+        if (shownFileTarget) return shownFileTarget;
         const workspaceRoot = input.workspaceRoot?.trim() ?? "";
         if (workspaceRoot.length > 0) {
           const value = formatFilePathForClipboard(workspaceRoot);
@@ -322,6 +323,7 @@ export function resolveActiveReferenceCopyTarget(
     }
   }
 
+  if (shownFileTarget) return shownFileTarget;
   if (input.thread === null) return null;
   const fallback = resolveThreadReferenceCopyTarget(
     {

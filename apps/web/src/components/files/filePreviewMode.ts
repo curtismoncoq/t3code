@@ -1,9 +1,12 @@
 import type { AssetResource, ProjectReadFileError, ScopedThreadRef } from "@t3tools/contracts";
 import { mediaFileReference } from "@t3tools/client-runtime/media-reference";
-import { isHostPath, workspaceRelativeFilePath } from "@t3tools/shared/path";
+import { workspaceRelativeFilePath } from "@t3tools/shared/path";
 import { msg } from "gt-react";
 
 import { m, type MessageResolver } from "~/i18n/messages";
+
+/** Whether Markdown files open rendered. */
+export const RENDER_MARKDOWN_STORAGE_KEY = "t3code.renderMarkdown";
 
 export function resolveFilePreviewPath(path: string | null, cwd: string): string | null {
   if (path === null) return null;
@@ -35,17 +38,6 @@ export function filePreviewReadErrorMessage(
     default:
       return error.message;
   }
-}
-
-export function shouldShowFileExplorer(input: {
-  readonly relativePath: string | null;
-  readonly explorerOpen: boolean;
-  readonly attachmentOpen: boolean;
-}): boolean {
-  if (input.attachmentOpen || (input.relativePath && isHostPath(input.relativePath))) {
-    return false;
-  }
-  return input.explorerOpen || input.relativePath === null;
 }
 
 /**

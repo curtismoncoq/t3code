@@ -71,7 +71,7 @@ it("cycles panel terminal surfaces and splits without changing the drawer", () =
     ref,
   ).activeSurfaceId!;
   panels.splitTerminal(ref, firstSurfaceId, "b");
-  panels.openFile(ref, "notes.md");
+  panels.open(ref, "files");
   expect(cycleThreadTerminal(ref, "right-panel", "next")).toBe(false);
   panels.openTerminal(ref, "c");
   for (const [direction, expected] of [

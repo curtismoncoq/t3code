@@ -1,3 +1,4 @@
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
   AuthOrchestrationOperateScope,
   EnvironmentId,
@@ -13,6 +14,7 @@ import { expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 
 import { act, render } from "../../test/render";
+import { useMainFiles } from "../mainFileTabs";
 import { useRightPanelStore } from "../rightPanelStore";
 
 const state = vi.hoisted(() => ({
@@ -23,7 +25,6 @@ const state = vi.hoisted(() => ({
   unlink: vi.fn(),
   search: vi.fn(),
   choose: vi.fn(),
-  openFile: vi.fn(),
   openIssue: vi.fn(),
   openExternal: vi.fn(),
   copy: vi.fn(),
@@ -186,14 +187,14 @@ function setup() {
   state.unlink.mockReset().mockResolvedValue(AsyncResult.success(undefined));
   state.search.mockReset().mockResolvedValue(AsyncResult.success({ entries: [] }));
   state.choose.mockReset().mockResolvedValue(null);
-  state.openFile.mockReset();
+  useMainFiles.setState({ tabs: {} });
   state.openIssue.mockReset();
   state.openExternal.mockReset().mockResolvedValue(undefined);
   state.copy.mockReset().mockResolvedValue(undefined);
   state.download.mockReset();
-  const { openFile, openIssue } = useRightPanelStore.getState();
-  useRightPanelStore.setState({ openFile: state.openFile, openIssue: state.openIssue });
-  stack.defer(() => useRightPanelStore.setState({ openFile, openIssue }));
+  const { openIssue } = useRightPanelStore.getState();
+  useRightPanelStore.setState({ openIssue: state.openIssue });
+  stack.defer(() => useRightPanelStore.setState({ openIssue }));
   stack.use(vi.spyOn(navigator.clipboard, "writeText").mockImplementation(state.copy));
   stack.use(
     vi.spyOn(navigator.clipboard, "write").mockImplementation(async (items) => {
@@ -249,7 +250,9 @@ it("removes host actions after revocation while keeping file preview and copying
   await screen.openContextMenu();
   await vi.waitFor(() => expect(state.copy).toHaveBeenCalledWith("/work/docs/readme.md"));
   await act(async () => screen.anchor().click());
-  expect(state.openFile).toHaveBeenCalledWith(threadRef, "docs/readme.md", undefined);
+  expect(Object.values(useMainFiles.getState().tabs)).toEqual([
+    expect.objectContaining({ owner: scopedThreadKey(threadRef), path: "docs/readme.md" }),
+  ]);
   expect(state.openEditor).not.toHaveBeenCalled();
 });
 

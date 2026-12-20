@@ -1,3 +1,4 @@
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { DEFAULT_READ_ALOUD_SETTINGS, EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { splitMarkdown } from "@t3tools/shared/markdownChunks";
 import { readAloudText } from "@t3tools/shared/read-aloud";
@@ -10,7 +11,7 @@ import { act, render } from "../../test/render";
 import "../index.css";
 
 import { filesystemEnvironment } from "../state/filesystem";
-import { useRightPanelStore } from "../rightPanelStore";
+import { useMainFiles } from "../mainFileTabs";
 import { setMarkdownTaskChecked } from "@t3tools/shared/markdownTaskEdits";
 import { HostImageUrlContext } from "./chat/hostImageUrl";
 import { markdownTree } from "../markdown/wordsHast";
@@ -760,7 +761,7 @@ describe("ChatMarkdown workspace file opens", () => {
     const scratchThread = { ...threadRef, threadId: ThreadId.make("scratch-thread") };
     threadWorktrees.set(scratchThread.threadId, "/scratch/thread");
     filesystemMetadata.mockResolvedValue(AsyncResult.success({ entries: [{ kind: "file" }] }));
-    using openFile = vi.spyOn(useRightPanelStore.getState(), "openFile");
+    useMainFiles.setState({ tabs: {} });
     await using screen = await renderText("[State](packages/state/filesystem.ts)", {
       cwd: "/repo-a",
       threadRef: scratchThread,
@@ -772,11 +773,12 @@ describe("ChatMarkdown workspace file opens", () => {
     await act(async () => screen.container.querySelector("a")!.click());
 
     await vi.waitFor(() =>
-      expect(openFile).toHaveBeenCalledExactlyOnceWith(
-        scratchThread,
-        "/repo-a/packages/state/filesystem.ts",
-        undefined,
-      ),
+      expect(Object.values(useMainFiles.getState().tabs)).toEqual([
+        expect.objectContaining({
+          owner: scopedThreadKey(scratchThread),
+          path: "/repo-a/packages/state/filesystem.ts",
+        }),
+      ]),
     );
   });
 });

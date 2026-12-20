@@ -18,6 +18,7 @@ import {
   resolveActiveReferenceCopyTarget,
   type ActiveReferenceCopyTarget,
 } from "../lib/copyThreadReference";
+import type { MainFileTarget } from "../mainFileTabs";
 import {
   previewNavStatus,
   readThreadPreviewState,
@@ -47,6 +48,8 @@ export interface UseActiveCopyReferenceTargetInput {
   readonly fallbackEnvironmentId?: EnvironmentId | null | undefined;
   /** Known URL for an open issue surface before its detail query resolves (e.g. from the list). */
   readonly fallbackIssueUrl?: string | null | undefined;
+  /** The file the main view shows, if any. */
+  readonly shownFile?: MainFileTarget | undefined;
   /** Workspace root for formatting relative/root file and folder paths. */
   readonly workspaceRoot?: string | null | undefined;
   /** Thread fallback when the right panel is closed or has no copyable surface target. */
@@ -155,6 +158,7 @@ function readActiveCopyReferenceTarget(
   return resolveActiveReferenceCopyTarget(
     {
       activeSurface,
+      shownFile: input.shownFile,
       browserUrl,
       pullRequestUrl,
       issueUrl: openPanelIssueUrl,
@@ -253,6 +257,7 @@ export function useActiveCopyReferenceTarget(
   return resolveActiveReferenceCopyTarget(
     {
       activeSurface,
+      shownFile: input.shownFile,
       browserUrl,
       pullRequestUrl: openPanelPullRequestUrl,
       issueUrl: openPanelIssueUrl,

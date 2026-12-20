@@ -65,6 +65,12 @@ function withDirectoryListing(listing: readonly ProjectEntry[]): Disposable {
   };
 }
 
+const unused = {
+  onFocusFile: () => {},
+  onRefresh: () => {},
+  showComposer: async () => null,
+};
+
 describe("FileBrowserPanel", () => {
   it("dragging a file row carries a composer mention without opening it, and dragend releases it", async () => {
     const onOpenFile = vi.fn();
@@ -76,6 +82,7 @@ describe("FileBrowserPanel", () => {
         selectedPath={null}
         selectedPathRevealId={0}
         onOpenFile={onOpenFile}
+        {...unused}
         workspaceMutationId={null}
       />,
     );
@@ -114,6 +121,7 @@ describe("FileBrowserPanel", () => {
         selectedPath={null}
         selectedPathRevealId={0}
         onOpenFile={() => {}}
+        {...unused}
         workspaceMutationId={null}
       />,
     );
@@ -136,6 +144,7 @@ describe("FileBrowserPanel", () => {
         selectedPath={null}
         selectedPathRevealId={0}
         onOpenFile={() => {}}
+        {...unused}
         workspaceMutationId={null}
       />
     );

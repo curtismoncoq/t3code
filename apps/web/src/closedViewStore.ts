@@ -12,6 +12,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import { decodeLinkedThreadSurface } from "./linkedThreadSurface";
 import { createMemoryStorage, resolveStorage } from "./lib/storage";
 import { randomUUID } from "./lib/utils";
+import type { MainFile } from "./mainFileTabs";
 import { decodeThreadSurface, type RightPanelSurface } from "./rightPanelStore";
 
 const HISTORY_LIMIT = 20;
@@ -22,6 +23,11 @@ export type ClosedView =
       kind: "panel-tab";
       threadRef: ScopedThreadRef;
       surface: Exclude<RightPanelSurface, { kind: "terminal" }>;
+    }
+  | {
+      kind: "file-tab";
+      threadRef: ScopedThreadRef;
+      file: Pick<MainFile, "path" | "attachment" | "folderTrail" | "revealLine">;
     }
   | {
       kind: "browser";
@@ -53,6 +59,12 @@ const sameTarget = (entry: ClosedViewEntry, view: ClosedView): boolean => {
       return true;
     case "panel-tab":
       return view.kind === "panel-tab" && entry.surface.id === view.surface.id;
+    case "file-tab":
+      return (
+        view.kind === "file-tab" &&
+        entry.file.path === view.file.path &&
+        entry.file.attachment?.id === view.file.attachment?.id
+      );
     case "browser":
       return view.kind === "browser" && entry.snapshot.tabId === view.snapshot.tabId;
   }
@@ -63,13 +75,21 @@ const isPersistentView = (entry: ClosedViewEntry) =>
 
 const isThreadRef = Schema.is(ScopedThreadRef);
 const isSnapshot = Schema.is(PreviewSessionSnapshot);
-const isAttachment = Schema.is(ChatFileAttachment);
+const isClosedFile = Schema.is(
+  Schema.Struct({
+    path: Schema.String,
+    revealLine: Schema.NullOr(Schema.Int),
+    attachment: Schema.optional(ChatFileAttachment),
+    folderTrail: Schema.optional(Schema.String),
+  }),
+);
 
 const isClosedViewEntry = (entry: unknown): entry is ClosedViewEntry => {
   const view = entry as ClosedViewEntry | null;
   if (!view || typeof view.id !== "string" || !isThreadRef(view.threadRef)) return false;
   if (view.kind === "agent-tab") return true;
   if (view.kind === "browser") return isSnapshot(view.snapshot);
+  if (view.kind === "file-tab") return isClosedFile(view.file);
   if (view.kind !== "panel-tab") return false;
   const surface = view.surface;
   if (!surface || typeof surface.id !== "string") return false;
@@ -80,13 +100,6 @@ const isClosedViewEntry = (entry: unknown): entry is ClosedViewEntry => {
       return surface.id === surface.kind;
     case "preview":
       return surface.resourceId === null || typeof surface.resourceId === "string";
-    case "file":
-      return (
-        typeof surface.relativePath === "string" &&
-        (surface.revealLine === null || Number.isSafeInteger(surface.revealLine)) &&
-        Number.isSafeInteger(surface.revealRequestId) &&
-        (surface.attachment === undefined || isAttachment(surface.attachment))
-      );
     case "device":
       return (
         (surface.title === undefined || typeof surface.title === "string") &&
@@ -195,7 +208,7 @@ export const useClosedViewStore = create<ClosedViewStoreState>()(
           return createMemoryStorage();
         }
       }),
-      version: 4,
+      version: 5,
       migrate: (persisted) => {
         const entries = (persisted as Partial<Pick<ClosedViewStoreState, "entries">> | null)
           ?.entries;

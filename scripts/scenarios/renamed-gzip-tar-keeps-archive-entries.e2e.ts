@@ -29,8 +29,6 @@ test(
     await screen.getByRole("option", "backup.gz", { exact: false }).tap();
     const listing = screen.getByRole("table", "Archive entries");
     await listing.waitFor();
-    const hideExplorer = screen.getByRole("button", "Hide file explorer");
-    if (await hideExplorer.isVisible()) await hideExplorer.tap();
     await app.screenshot("archive-entries");
     expect(await listing.getByRole("button").allTextContents()).toEqual(["notes.txt"]);
   },

@@ -11,10 +11,20 @@ import { readLocalApi } from "~/localApi";
 import { closePreviewSession } from "../preview/closePreviewSession";
 import { agentControlledBrowserCloseConfirmation } from "../ChatView.logic";
 import { PreviewFavicon, previewFaviconOf } from "../RightPanelTabs";
+import { PierreEntryIcon } from "./PierreEntryIcon";
+import { stackedThreadToast, toastManager } from "../ui/toast";
+import { useTheme } from "~/hooks/useTheme";
+import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
+import { m } from "~/i18n/messages";
+import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { formatFilePathForClipboard } from "@t3tools/client-runtime/media-actions";
+import { resolveWorkspaceFilePath } from "@t3tools/shared/path";
+import { useMainFiles, type MainFile } from "~/mainFileTabs";
 import { useMainTerminals } from "~/mainTerminalTabs";
 import { useTerminalUiStateStore } from "~/terminalUiStateStore";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { focusTerminal } from "~/lib/terminalFocus";
+import { requestWorkspaceFocus } from "~/lib/workspaceFocus";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { knownTerminalSessionsAtom } from "~/state/terminalSessions";
 import { confirmTerminalClose, isTerminalCloseConfirmPending } from "~/lib/terminalCloseConfirm";
@@ -34,7 +44,7 @@ import { readEnvironmentScope } from "~/state/session";
 import { ThreadPaneContext } from "./threadPaneContext";
 import { TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR } from "./composerFocusRedirect";
 import { useNavigate } from "@tanstack/react-router";
-import { useProject } from "~/state/entities";
+import { readProject, useProject } from "~/state/entities";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { resolveProviderInstanceDisplayName } from "@t3tools/client-runtime/state/provider-instance-display";
@@ -42,7 +52,7 @@ import {
   hasUnseenCompletion,
   resolveThreadListRowStatus,
 } from "@t3tools/client-runtime/state/thread-status";
-import { useGT } from "gt-react";
+import { msg, useGT } from "gt-react";
 import { BotIcon, PinIcon, TerminalIcon } from "lucide-react";
 import {
   use,
@@ -80,13 +90,13 @@ function ThreadTabIcon({
   showProject,
   terminal,
   subagent = false,
-  browserIcon,
+  toolIcon,
 }: {
   thread: ThreadShell;
   showProject: boolean;
   terminal: boolean;
   subagent?: boolean;
-  browserIcon?: ReactNode;
+  toolIcon?: ReactNode;
 }) {
   const project = useProject(
     showProject ? scopeProjectRef(thread.environmentId, thread.projectId) : null,
@@ -98,7 +108,7 @@ function ThreadTabIcon({
     <>
       {project && <ProjectFavicon project={project} className="size-3.5 shrink-0" />}
       {subagent && <BotIcon aria-hidden className="size-3.5 shrink-0" />}
-      {browserIcon ??
+      {toolIcon ??
         (terminal ? (
           <TerminalIcon className="size-3.5 shrink-0" />
         ) : provider ? (
@@ -255,7 +265,7 @@ function BrowserLabel({
           thread={thread}
           terminal={false}
           showProject={showProject}
-          browserIcon={<PreviewFavicon {...favicon} />}
+          toolIcon={<PreviewFavicon {...favicon} />}
         />
         <span dir="auto" className="truncate">
           {title}
@@ -270,8 +280,86 @@ function BrowserLabel({
   );
 }
 
+function FileLabel({
+  file,
+  title,
+  thread,
+  showProject,
+  onClick,
+  onClose,
+}: {
+  file: MainFile;
+  title: string;
+  thread: ThreadShell;
+  showProject: boolean;
+  onClick: () => void;
+  onClose: () => void;
+}) {
+  const gt = useGT();
+  const { resolvedTheme } = useTheme();
+  const pending = useMainFiles((state) => state.pending.has(file.key));
+  return (
+    <>
+      <SharedTooltipTrigger
+        label={file.path || title}
+        render={
+          <button
+            type="button"
+            className="flex h-full min-w-0 cursor-pointer items-center gap-1.5 rounded-sm focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            onClick={onClick}
+          />
+        }
+      >
+        <ThreadTabIcon
+          thread={thread}
+          terminal={false}
+          showProject={showProject}
+          toolIcon={
+            <PierreEntryIcon
+              pathValue={file.path || title}
+              kind={file.path ? "file" : "directory"}
+              theme={resolvedTheme}
+              className="size-3.5"
+            />
+          }
+        />
+        <span dir="auto" className={cn("truncate", file.preview && "italic")}>
+          {title}
+        </span>
+      </SharedTooltipTrigger>
+      <PanelTabCloseButton label={gt`Close ${{ title }}`} onClick={onClose}>
+        {pending && (
+          <span
+            aria-hidden
+            className="size-1.5 shrink-0 rounded-full bg-current"
+            data-file-pending
+          />
+        )}
+      </PanelTabCloseButton>
+    </>
+  );
+}
+
+function copyFilePath(file: MainFile, thread: ThreadShell) {
+  const cwd =
+    thread.worktreePath ??
+    readProject(scopeProjectRef(thread.environmentId, thread.projectId))?.workspaceRoot;
+  void writeTextToClipboard(
+    formatFilePathForClipboard(cwd ? resolveWorkspaceFilePath(file.path, cwd) : file.path),
+  ).then(undefined, (error: unknown) => {
+    toastManager.add(
+      stackedThreadToast({
+        type: "error",
+        title: m(msg("Failed to copy path")),
+        description: thrownErrorMessage(error, m) ?? m(msg("An error occurred.")),
+      }),
+    );
+  });
+}
+
 export function ThreadTabs({
   thread,
+  draft,
   draftSource,
   onEmpty,
   children,
@@ -281,8 +369,10 @@ export function ThreadTabs({
   onRename,
 }: {
   thread: ThreadShell;
+  /** `thread` is not sent yet, so its tab cannot be renamed, hidden or reopened. */
+  draft: boolean;
   draftSource: ThreadShell | null;
-  onEmpty: () => void;
+  onEmpty: (() => void) | undefined;
   children: ReactNode;
   titleButtonRef: RefObject<HTMLButtonElement | null>;
   closeMainTabRef: RefObject<(() => void) | null> | undefined;
@@ -293,17 +383,24 @@ export function ThreadTabs({
   const navigate = useNavigate();
   const pane = use(ThreadPaneContext);
   const source = draftSource ?? thread;
-  const { workspace, grouped, section, threads } = useThreadWorkspace(source);
+  const { workspace: threadWorkspace, grouped, section, threads } = useThreadWorkspace(source);
+  const workspace = pane?.workspace ?? threadWorkspace;
   const [layout, setLayout] = useTabLayout(workspace);
   const terminals = useMainTerminals((state) => state.tabs);
   const browsers = useMainBrowsers((state) => state.tabs);
+  const files = useMainFiles((state) => state.tabs);
   const closePreview = useAtomCommand(previewEnvironment.close, "preview close");
   const terminalActions = useThreadTerminalActions(null);
-  const current = pane?.browser?.key ?? pane?.terminal?.key ?? threadShellKey(thread);
+  const mainTool = pane?.browser ?? pane?.terminal ?? pane?.file;
+  const chatTab = threadShellKey(thread);
+  const draftTab = draft ? chatTab : null;
+  // A pop-out, or a new thread without a source, has no other way back to its chat.
+  const fixedTab = pane?.filesOnly || (draft && !draftSource) ? chatTab : null;
+  const current = mainTool?.key ?? chatTab;
   const strip = useRef<HTMLDivElement>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const candidates = draftSource ? [...threads, thread] : threads;
-  const allTabs = workspaceTabs(candidates, layout, current, terminals, browsers);
+  const allTabs = workspaceTabs(candidates, layout, current, terminals, browsers, files);
   const showProject =
     pane?.split ||
     allTabs.some(
@@ -319,12 +416,12 @@ export function ThreadTabs({
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Sidebar and history navigation reopen a previously hidden tab.
   useLayoutEffect(() => {
-    if (pane?.browser || pane?.terminal) return;
+    if (mainTool) return;
     revealTab(workspace, current);
     useClosedViewStore
       .getState()
       .forget({ kind: "agent-tab", threadRef: scopeThreadRef(thread.environmentId, thread.id) });
-  }, [current, workspace, thread.environmentId, thread.id, pane?.terminal, pane?.browser]);
+  }, [current, workspace, thread.environmentId, thread.id, mainTool]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Keep the selected tab in the scroll viewport after navigation or a pin change.
   useLayoutEffect(() => {
     const selected = strip.current?.children[selectedIndex];
@@ -342,7 +439,8 @@ export function ThreadTabs({
   }
   const canOperate = (tab: Tab) =>
     readEnvironmentScope(tab.thread.environmentId, AuthTerminalOperateScope);
-  async function close(closing: Tab[]) {
+  async function close(requested: Tab[]) {
+    const closing = requested.filter((item) => item.key !== fixedTab);
     if (!closing.length) return;
     const pages = closing.flatMap(({ thread, browser }) =>
       browser ? [{ ref: tabView(thread).threadRef, browser }] : [],
@@ -411,8 +509,21 @@ export function ThreadTabs({
         if (result._tag === "Success") useMainBrowsers.getState().remove(key);
       });
     }
+    for (const { thread, file } of closing)
+      if (file)
+        useClosedViewStore.getState().remember({
+          kind: "file-tab",
+          threadRef: tabView(thread).threadRef,
+          file: {
+            path: file.path,
+            revealLine: file.revealLine,
+            ...(file.attachment && { attachment: file.attachment }),
+            ...(file.folderTrail && { folderTrail: file.folderTrail }),
+          },
+        });
+    useMainFiles.getState().remove(closing.flatMap(({ file }) => file?.key ?? []));
     const ids = new Set(closing.map((item) => item.key));
-    const agents = closing.filter((item) => !item.terminal && !item.browser);
+    const agents = closing.filter((item) => !item.terminal && !item.browser && !item.file);
     const closed = agents.filter((item) => item.key !== current).reverse();
     const selected = agents.find((item) => item.key === current);
     if (selected) closed.unshift(selected);
@@ -420,16 +531,24 @@ export function ThreadTabs({
       useClosedViewStore
         .getState()
         .rememberAgentTabs(closed.map((item) => tabView(item.thread).threadRef));
-    const hidden = agents.map((item) => item.key).filter((key) => !draftSource || key !== current);
+    const hidden = agents.map((item) => item.key).filter((key) => key !== draftTab);
     if (hidden.length)
       setLayout((prev) => ({ ...prev, hidden: [...new Set([...prev.hidden, ...hidden])] }));
     if (!ids.has(current)) return;
-    const next =
+    const neighbour =
       tabs.slice(selectedIndex + 1).find((item) => !ids.has(item.key)) ??
       tabs.slice(0, selectedIndex).findLast((item) => !ids.has(item.key));
-    if (next) open(next);
-    else if (pane?.split) pane.focusOther();
-    else if (!pane?.terminal && !pane?.browser) onEmpty();
+    // New files go last, so the neighbour may belong to a thread the user was not in.
+    const file = tabs[selectedIndex]?.file;
+    const next =
+      file && neighbour && threadShellKey(neighbour.thread) !== file.owner
+        ? (tabs.find((item) => item.key === file.owner && !ids.has(item.key)) ?? neighbour)
+        : neighbour;
+    if (next) {
+      open(next);
+      if (next.file) requestWorkspaceFocus({ area: next.key }, strip.current?.ownerDocument);
+    } else if (pane?.split) pane.focusOther();
+    else if (!mainTool) onEmpty?.();
   }
   useImperativeHandle(closeMainTabRef, () => () => {
     const active = tabs[selectedIndex];
@@ -466,13 +585,14 @@ export function ThreadTabs({
   }, []);
 
   const canRename = (member: Tab) =>
-    member.browser
+    member.browser || member.file
       ? false
       : member.terminal
         ? true
-        : !(draftSource && member.key === current) &&
+        : member.key !== draftTab &&
           readEnvironmentScope(member.thread.environmentId, AuthOrchestrationOperateScope);
   function rename(member: Tab) {
+    if (member.file) return useMainFiles.getState().keep(member.key);
     if (!canRename(member)) return;
     if (!member.terminal && member.key === current) onRenameActive();
     else setEditing(member.key);
@@ -518,6 +638,10 @@ export function ThreadTabs({
               { id: "panel", label: gt`Move to right panel`, disabled: !canOperate(member) },
             ]
           : []),
+        ...(member.file?.preview ? [{ id: "keep-open", label: gt`Keep open`, icon: "check" }] : []),
+        ...(member.file && !member.file.attachment
+          ? [{ id: "copy-path", label: gt`Copy path`, icon: "copy" }]
+          : []),
         {
           id: "rename",
           separatorBefore: !!pane,
@@ -535,6 +659,7 @@ export function ThreadTabs({
           label: gt`Close`,
           icon: "x",
           separatorBefore: true,
+          disabled: key === fixedTab,
           ...(isElectron && key === current
             ? { detail: isMacPlatform(navigator.platform) ? "⌘W" : "Ctrl+W" }
             : {}),
@@ -554,6 +679,12 @@ export function ThreadTabs({
       contextMenuSourceOf(event),
     );
     switch (action) {
+      case "keep-open":
+        useMainFiles.getState().keep(key);
+        break;
+      case "copy-path":
+        if (member.file) copyFilePath(member.file, member.thread);
+        break;
       case "browser-panel": {
         if (
           !member.browser ||
@@ -596,6 +727,7 @@ export function ThreadTabs({
         rename(member);
         break;
       case "pin":
+        useMainFiles.getState().keep(key);
         setLayout((prev) => ({
           ...prev,
           pinned: prev.pinned.includes(key)
@@ -646,6 +778,7 @@ export function ThreadTabs({
           const subagent =
             !member.terminal &&
             !member.browser &&
+            !member.file &&
             (member.thread.lineage.relationshipToParent === "subagent" ||
               member.thread.delegatedFrom != null);
           return (
@@ -667,6 +800,15 @@ export function ThreadTabs({
                   thread={member.thread}
                   browser={member.browser}
                   active={active}
+                  showProject={showProject}
+                  onClick={() => open(member)}
+                  onClose={() => close([member])}
+                />
+              ) : member.file ? (
+                <FileLabel
+                  thread={member.thread}
+                  file={member.file}
+                  title={member.title || gt`Files`}
                   showProject={showProject}
                   onClick={() => open(member)}
                   onClose={() => close([member])}
@@ -724,7 +866,7 @@ export function ThreadTabs({
                   </span>
                 </SharedTooltipTrigger>
               )}
-              {!member.browser && (
+              {!member.browser && !member.file && key !== fixedTab && (
                 <PanelTabCloseButton
                   label={gt`Close ${{ title: member.title }}`}
                   onClick={() => close([member])}

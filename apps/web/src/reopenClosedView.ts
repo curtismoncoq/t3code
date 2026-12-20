@@ -1,13 +1,14 @@
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
 
 import { placeMainBrowser } from "./mainBrowserTabs";
+import { placeMainFile } from "./mainFileTabs";
 import type { OpenPreviewMutation } from "./browser/openFileInPreview";
 import type { ClosedView, ClosedViewEntry } from "./closedViewStore";
 import { openPreviewSession } from "./components/preview/openPreviewSession";
 import {
   rightPanelHostRef,
   type RightPanelSurface,
-  selectThreadRightPanelState,
   type ThreadRightPanelState,
   useRightPanelStore,
 } from "./rightPanelStore";
@@ -20,6 +21,8 @@ export interface ReopenOwnerState {
   sideChatExists: boolean;
   shellLive: boolean;
   panel: ThreadRightPanelState;
+  /** True for a file that has its tab again. */
+  fileOpen: boolean;
 }
 
 export function planNextReopen(
@@ -42,9 +45,11 @@ export function planNextReopen(
     const alreadyOpen =
       entry.kind === "panel-tab"
         ? owner.panel.isOpen && owner.panel.surfaces.some((s) => s.id === entry.surface.id)
-        : owner.panel.surfaces.some(
-            (s) => s.kind === "preview" && s.resourceId === entry.snapshot.tabId,
-          );
+        : entry.kind === "file-tab"
+          ? owner.fileOpen
+          : owner.panel.surfaces.some(
+              (s) => s.kind === "preview" && s.resourceId === entry.snapshot.tabId,
+            );
     if (alreadyOpen) {
       drop.push(entry);
       continue;
@@ -121,37 +126,23 @@ export async function reopenClosedView(
     } else panels.openBrowser(ref, result.value.tabId);
     return true;
   }
+  if (view.kind === "file-tab") {
+    const { revealLine, ...target } = view.file;
+    if (!options.workspaceAvailable && !target.attachment) return false;
+    options.onMainTab?.(
+      placeMainFile(scopedThreadKey(rightPanelHostRef(ref)), target, {
+        line: revealLine ?? undefined,
+      }),
+    );
+    return true;
+  }
   const surface = view.surface;
-  if (
-    !options.workspaceAvailable &&
-    (surface.kind === "files" || (surface.kind === "file" && !surface.attachment))
-  )
-    return false;
+  if (!options.workspaceAvailable && surface.kind === "files") return false;
   switch (surface.kind) {
     case "preview":
       if (surface.resourceId !== null) return false;
       panels.openBrowser(ref, null);
       break;
-    case "file":
-      if (surface.attachment) panels.openAttachment(ref, surface.attachment);
-      else {
-        panels.openFile(ref, surface.relativePath, surface.revealLine ?? undefined);
-        if (typeof surface.folderTrail === "string") {
-          panels.navigateFolder(ref, surface.id, surface.relativePath, surface.folderTrail);
-        }
-      }
-      break;
-    case "files": {
-      const rootAlreadyExists = selectThreadRightPanelState(
-        panels.byThreadKey,
-        rightPanelHostRef(ref),
-      ).surfaces.some((current) => current.kind === "files");
-      panels.open(ref, "files");
-      if (!rootAlreadyExists && typeof surface.folderTrail === "string") {
-        panels.navigateFolder(ref, surface.id, "", surface.folderTrail);
-      }
-      break;
-    }
     case "device":
       if (surface.target) {
         panels.openDevice(ref, surface.target);

@@ -1,5 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
-import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
+import {
+  parseScopedThreadKey,
+  scopedThreadKey,
+  scopeThreadRef,
+} from "@t3tools/client-runtime/environment";
 import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
 import { threadErrorText, visibilityParentKey } from "@t3tools/client-runtime/state/threads";
 import type { ScopedThreadRef } from "@t3tools/contracts";
@@ -98,7 +102,6 @@ export function ThreadRouteView({
   const serverThreadRef = target.kind === "server" ? target.threadRef : null;
   const serverThreadShell = useQuietThreadShell(serverThreadRef);
   const draftSource = useQuietThreadShell(draftSession?.tabSource ?? null);
-  const paneSource = serverThreadShell ?? draftSource;
   // One view per thread: its own window has the chat, so this one offers the way back.
   const poppedOut = useThreadPopout(serverThreadRef) !== undefined;
   const shellStatus = useEnvironmentShellStatus(serverThreadRef?.environmentId ?? null);
@@ -152,6 +155,21 @@ export function ThreadRouteView({
   );
   const hidingAnywhere = useAnyEnvironmentHiding();
   const draftRedirectShell = useQuietThreadShell(draftRedirect ?? null);
+  // Set until the shown thread has a shell: a new thread's panes know it by its key alone.
+  // A draft also has a project, whose id would end up in its key.
+  const shownThreadRef = draftSession
+    ? scopeThreadRef(draftSession.environmentId, draftSession.threadId)
+    : (draftRedirect ?? serverThreadRef);
+  const shownShell = serverThreadShell ?? (draftSession ? null : draftRedirectShell);
+  const inPanes = (chat: React.ReactNode) => {
+    if (shownShell) return <ThreadPanes source={shownShell}>{chat}</ThreadPanes>;
+    if (!shownThreadRef) return chat;
+    return (
+      <ThreadPanes source={draftSource} draftKey={scopedThreadKey(shownThreadRef)}>
+        {chat}
+      </ThreadPanes>
+    );
+  };
   const hiddenByTagFilter = serverThreadRef !== null && hiddenKeys.has(threadKey(serverThreadRef));
   // Cached detail can predate a tag or an archive, so while hiding an off-shell thread opens only
   // as the child of a loaded, visible parent (lineage never changes); anything else stays closed.
@@ -204,7 +222,7 @@ export function ThreadRouteView({
       // A draft whose thread is already live and hidden (mid-promotion): never mount it.
       redirect = <Navigate to="/" replace />;
     } else if (draftSession) {
-      view = (
+      view = inPanes(
         <ChatView
           key={target.draftId}
           draftId={target.draftId}
@@ -212,7 +230,7 @@ export function ThreadRouteView({
           threadId={draftSession.threadId}
           routeKind="draft"
           forceExpandedMobileComposer
-        />
+        />,
       );
     } else if (draftRedirect && hiddenKeys.has(threadKey(draftRedirect))) {
       // Back to a promoted draft whose thread is now hidden: never mount it.
@@ -228,13 +246,13 @@ export function ThreadRouteView({
       );
     } else if (draftRedirect) {
       // Same slot and key as the server route renders, so the swap keeps this instance.
-      view = (
+      view = inPanes(
         <ChatView
           key={target.draftId}
           environmentId={draftRedirect.environmentId}
           threadId={draftRedirect.threadId}
           routeKind="server"
-        />
+        />,
       );
       redirect = (
         <Navigate
@@ -258,13 +276,13 @@ export function ThreadRouteView({
   } else if (poppedOut) {
     view = <PoppedOutThreadState threadRef={target.threadRef} />;
   } else if (renderState === "ready" || (renderState === "loading" && serverThreadShell !== null)) {
-    view = (
+    view = inPanes(
       <ChatView
         key={nextHandoffKey?.key}
         environmentId={target.threadRef.environmentId}
         threadId={target.threadRef.threadId}
         routeKind="server"
-      />
+      />,
     );
   }
 
@@ -274,29 +292,7 @@ export function ThreadRouteView({
       inert={background}
     >
       <BackgroundThreadContext value={background}>
-        <HiddenThreadContext value={background}>
-          {paneSource &&
-          !poppedOut &&
-          !hiddenByTagFilter &&
-          view &&
-          (target.kind === "draft" || renderState === "ready" || renderState === "loading") ? (
-            <ThreadPanes
-              source={paneSource}
-              draftKey={
-                draftSession
-                  ? scopedThreadKey({
-                      environmentId: draftSession.environmentId,
-                      threadId: draftSession.threadId,
-                    })
-                  : undefined
-              }
-            >
-              {view}
-            </ThreadPanes>
-          ) : (
-            view
-          )}
-        </HiddenThreadContext>
+        <HiddenThreadContext value={background}>{view}</HiddenThreadContext>
       </BackgroundThreadContext>
       {background ? null : redirect}
     </SidebarInset>

@@ -86,7 +86,6 @@ import type { DesktopPreviewOverlay } from "~/previewStateStore";
 import { linkedThreadTitle } from "~/linkedThreadSurface";
 import { focusedMainBrowserTabId } from "~/mainBrowserTabs";
 import {
-  isPreviewFileSurface,
   type RightPanelIcon,
   hasUnreadSurface,
   rightPanelIconOf,
@@ -127,7 +126,6 @@ import {
 } from "~/components/ui/empty";
 import { PanelTabCloseButton } from "~/components/ui/panel-tab-close-button";
 import { faviconUrlForOrigin } from "@t3tools/shared/favicon";
-import { useTheme } from "~/hooks/useTheme";
 import { useDeviceState } from "~/state/device";
 import type { PreviewPanelInlineSize } from "~/hooks/usePreviewPanelInlineSize";
 import {
@@ -149,7 +147,6 @@ import { FaviconImage } from "./preview/PreviewFaviconIcon";
 import { previewBridge } from "./preview/previewBridge";
 import { dispatchPreviewAction } from "./preview/previewActionBus";
 import { preventThumbButtonFocus, takeThumbButtonNavigation } from "./preview/thumbButtons";
-import { PierreEntryIcon } from "./chat/PierreEntryIcon";
 import { resolvePullRequestState } from "./pullRequest/pullRequestPresentation";
 import { resolvePullRequestReferenceHost } from "./pullRequest/pullRequestDetail.logic";
 import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
@@ -188,14 +185,12 @@ export interface RightPanelTabsProps {
   onSelectIcon?: (icon: RightPanelIcon) => void;
   environmentId: EnvironmentId | null;
   activeSurfaceId: string | null;
-  pendingSurfaceIds: ReadonlySet<string>;
   previewSessions: Readonly<Record<string, PreviewSessionSnapshot>>;
   desktopByTabId: Readonly<Record<string, DesktopPreviewOverlay>>;
   /** Maps server-local session ids to desktop runtime ids; session ids cannot address desktop operations. */
   previewRuntimeTabId?: ((tabId: string) => string) | undefined;
   terminalLabelsById: ReadonlyMap<string, string>;
   onActivate: (surface: RightPanelSurface) => void;
-  onKeepFile?: (relativePath: string) => void;
   onRenameDevice?: (surfaceId: string, title: string) => void;
   onCloseSurface: (surface: RightPanelSurface) => void;
   onCloseSelectedSurfaces: (surfaces: readonly RightPanelSurface[]) => void;
@@ -208,7 +203,6 @@ export interface RightPanelTabsProps {
   onCloseSurfacesToRight: (surface: RightPanelSurface) => void;
   onCloseAllSurfaces: () => void;
   onMoveSurfaces?: (surfaceIds: readonly string[], targetId: string) => void;
-  onCopyFilePath: (relativePath: string) => void;
   onDuplicateBrowser?: (surface: RightPanelSurface) => void;
   onAddBrowser: () => void;
   /** Keep separate from the DOM click handler so a MouseEvent cannot become a profile id. */
@@ -316,9 +310,7 @@ const iconOwnsAddMenu = (icon: RightPanelIcon | undefined) =>
 
 type TabContextMenuAction =
   | "open-in-main-view"
-  | "keep-open"
   | "rename"
-  | "copy-path"
   | "duplicate"
   | "toggle-mute"
   | "close"
@@ -841,10 +833,6 @@ function surfaceTitle(
       return resolve(msg("Diff"));
     case "files":
       return resolve(msg("Files"));
-    case "file":
-      return surface.relativePath.slice(
-        Math.max(surface.relativePath.lastIndexOf("/"), surface.relativePath.lastIndexOf("\\")) + 1,
-      );
     case "terminal":
       return (
         terminalLabelsById.get(surface.activeTerminalId) ??
@@ -921,7 +909,6 @@ function SurfaceIcon({
   surface,
   previewUrl,
   previewCapturedUrl,
-  theme,
   environmentId,
   pullRequestStatusSeed,
   subagentsStatus,
@@ -929,7 +916,6 @@ function SurfaceIcon({
   surface: RightPanelSurface;
   previewUrl: string | null;
   previewCapturedUrl: string | null;
-  theme: "light" | "dark";
   environmentId: EnvironmentId | null;
   pullRequestStatusSeed: PullRequestTabStatusSeed | undefined;
   subagentsStatus?: "approval" | "user_input" | "running" | null | undefined;
@@ -946,15 +932,6 @@ function SurfaceIcon({
       return <FileDiff className="size-3 shrink-0" />;
     case "files":
       return <Files className="size-3 shrink-0" />;
-    case "file":
-      return (
-        <PierreEntryIcon
-          pathValue={surface.relativePath}
-          kind="file"
-          theme={theme}
-          className="size-3"
-        />
-      );
     case "terminal":
       return <TerminalSquare className="size-3 shrink-0" />;
     case "pull-request":
@@ -1233,7 +1210,6 @@ function SortableTabList(props: {
 }
 
 interface RightPanelTabHandlers {
-  onKeepFile: (relativePath: string) => void;
   onActivate: (surface: RightPanelSurface, extendSelection: boolean) => void;
   onClose: (surface: RightPanelSurface) => void;
   onAuxClick: (event: ReactMouseEvent, surface: RightPanelSurface) => void;
@@ -1256,13 +1232,11 @@ function RightPanelTab(
     active: boolean;
     selected: boolean;
     tabListRef: RefObject<HTMLDivElement | null>;
-    pending: boolean;
     title: string;
     audio: TabAudioState;
     audioRuntimeTabId: string | null;
     previewUrl: string | null;
     previewCapturedUrl: string | null;
-    theme: "light" | "dark";
     environmentId: EnvironmentId | null;
     pullRequestStatusSeed: PullRequestTabStatusSeed | undefined;
     subagentsStatus?: "approval" | "user_input" | "running" | null | undefined;
@@ -1278,7 +1252,6 @@ function RightPanelTab(
     audio,
     audioRuntimeTabId,
     onActivate,
-    onKeepFile,
     onClose,
     onAuxClick,
     onContextMenu,
@@ -1339,17 +1312,10 @@ function RightPanelTab(
           surface={surface}
           previewUrl={props.previewUrl}
           previewCapturedUrl={props.previewCapturedUrl}
-          theme={props.theme}
           environmentId={props.environmentId}
           pullRequestStatusSeed={props.pullRequestStatusSeed}
           subagentsStatus={props.subagentsStatus}
         />
-        {props.pending ? (
-          <span
-            className="absolute -right-0.5 -bottom-0.5 size-1.5 rounded-full bg-current"
-            aria-hidden
-          />
-        ) : null}
       </PanelTabCloseButton>
       {audio === "none" || !audioRuntimeTabId ? null : (
         <SharedTooltipTrigger
@@ -1401,9 +1367,6 @@ function RightPanelTab(
             <button
               type="button"
               onDoubleClick={(event) => {
-                if (!event.shiftKey && isPreviewFileSurface(surface)) {
-                  onKeepFile(surface.relativePath);
-                }
                 if (!event.shiftKey && surface.kind === "device" && props.canRename) {
                   onStartRename(surface.id);
                 }
@@ -1422,7 +1385,7 @@ function RightPanelTab(
               onClick={(event) => onActivate(surface, event.shiftKey)}
             >
               <span
-                className={cn("truncate", isPreviewFileSurface(surface) && "italic")}
+                className="truncate"
                 dir={sideChatShell === null ? undefined : textDirection(title)}
               >
                 {title}
@@ -1490,7 +1453,6 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
   const focusedSurface = surfaces.find((surface) => surface.id === props.activeSurfaceId);
   const ownsDesktopTitleBar = isElectron && props.mode === "inline";
   const browserProfiles = useBrowserDefaults().profiles;
-  const { resolvedTheme } = useTheme();
   const tabListRef = useRef<HTMLDivElement>(null);
   const addSurfaceTriggerRef = useRef<HTMLButtonElement>(null);
   const [renamingDevice, setRenamingDevice] = useState<string | null>(null);
@@ -1764,14 +1726,8 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     if ((surface.kind === "thread" || surface.kind === "linked-thread") && props.onOpenInMainView) {
       items.push({ id: "open-in-main-view", label: gt`Open in main view` });
     }
-    if (isPreviewFileSurface(surface) && props.onKeepFile) {
-      items.push({ id: "keep-open", label: gt`Keep open` });
-    }
     if (surface.kind === "device" && props.onRenameDevice)
       items.push({ id: "rename", label: gt`Rename` });
-    if (surface.kind === "file" && surface.attachment === undefined) {
-      items.push({ id: "copy-path", label: gt`Copy path` });
-    }
     const menuPreviewTabId = previewTabIdOf(surface, props.previewSessions);
     const menuOverlay = menuPreviewTabId ? (props.desktopByTabId[menuPreviewTabId] ?? null) : null;
     const menuMuted = menuOverlay?.audioMuted ?? false;
@@ -1828,18 +1784,8 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
           props.onOpenInMainView?.(surface);
         }
         break;
-      case "keep-open":
-        if (isPreviewFileSurface(surface)) {
-          props.onKeepFile?.(surface.relativePath);
-        }
-        break;
       case "rename":
         setRenamingDevice(surface.id);
-        break;
-      case "copy-path":
-        if (surface.kind === "file" && surface.attachment === undefined) {
-          props.onCopyFilePath(surface.relativePath);
-        }
         break;
       case "duplicate":
         props.onDuplicateBrowser?.(surface);
@@ -1894,9 +1840,6 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     },
   );
   const onCloseTab = useStableCallback(props.onCloseSurface);
-  const onKeepFileTab = useStableCallback((relativePath: string) => {
-    props.onKeepFile?.(relativePath);
-  });
   const onTabAuxClick = useStableCallback(handleTabAuxClick);
   const onTabContextMenu = useStableCallback(
     (event: ReactMouseEvent, surface: RightPanelSurface) => {
@@ -1997,7 +1940,6 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
                   active={surface.id === props.activeSurfaceId}
                   selected={selectedIds.includes(surface.id)}
                   tabListRef={tabListRef}
-                  pending={props.pendingSurfaceIds.has(surface.id)}
                   title={surfaceTitle(
                     surface,
                     props.previewSessions,
@@ -2012,7 +1954,6 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
                   }
                   previewUrl={favicon.url}
                   previewCapturedUrl={favicon.capturedUrl}
-                  theme={resolvedTheme}
                   environmentId={props.environmentId}
                   pullRequestStatusSeed={props.pullRequestStatusSeeds?.[surface.id]}
                   subagentsStatus={props.subagentsStatus}
@@ -2020,7 +1961,6 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
                   canRename={props.onRenameDevice !== undefined}
                   ownsDesktopTitleBar={ownsDesktopTitleBar}
                   onActivate={onActivateTab}
-                  onKeepFile={onKeepFileTab}
                   onClose={onCloseTab}
                   onAuxClick={onTabAuxClick}
                   onContextMenu={onTabContextMenu}
@@ -2219,10 +2159,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
   );
   // A fixed icon has tabs only while it holds more than its own view. Linked items' own view is its
   // list, which is not among the surfaces.
-  const showsTabStrip =
-    showsAddMenu ||
-    surfaces.length > (activeIcon === "linked-items" ? 0 : 1) ||
-    surfaces.some((surface) => surface.kind === "file");
+  const showsTabStrip = showsAddMenu || surfaces.length > (activeIcon === "linked-items" ? 0 : 1);
   const showsLinkedItems = activeIcon === "linked-items" && props.pullRequestsAvailable;
   const showsEmptyState =
     (props.activeSurfaceId === null && !showsLinkedItems) ||

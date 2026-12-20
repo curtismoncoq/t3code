@@ -39,12 +39,12 @@ test(
       await expect
         .poll(() =>
           browser.evaluate(() => {
-            const panel = document.querySelector("[data-right-panel-surface-content]");
-            for (const host of panel?.querySelectorAll("*") ?? []) {
+            const view = document.querySelector('[data-workspace-area^="file:"]');
+            for (const host of view?.querySelectorAll("*") ?? []) {
               const content = host.shadowRoot?.querySelector("[data-content]");
               if (content) return content.textContent ?? "";
             }
-            return panel?.textContent ?? "";
+            return view?.textContent ?? "";
           }),
         )
         .toContain(CONTENT);

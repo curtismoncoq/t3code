@@ -24,8 +24,10 @@ import {
 } from "../keybindings";
 import { isEditableFocused } from "../lib/editableFocus";
 import { onNavigationBlocked } from "../lib/navigationBlockers";
+import { findMainFile } from "../mainFileTabs";
 import { isPreviewFocused } from "../lib/previewFocus";
 import { isTerminalFocused } from "../lib/terminalFocus";
+import { requestWorkspaceFocus } from "../lib/workspaceFocus";
 import { isModelPickerOpen } from "../modelPickerVisibility";
 import {
   planNextReopen,
@@ -155,6 +157,7 @@ export function ReopenClosedViewShortcut() {
           sideChatExists: true,
           shellLive: true,
           panel,
+          fileOpen: false,
         };
       }
       const shellLive =
@@ -179,6 +182,8 @@ export function ReopenClosedViewShortcut() {
             ?.shellThreadFamilies === true,
         shellLive,
         panel,
+        fileOpen:
+          entry.kind === "file-tab" && findMainFile(scopedThreadKey(ref), entry.file) !== undefined,
       };
     });
   };
@@ -223,6 +228,7 @@ export function ReopenClosedViewShortcut() {
         openPreview,
         onMainTab: (key) => {
           mainState.mainToolKey = key;
+          if (restore.kind === "file-tab") requestWorkspaceFocus({ area: key });
         },
         workspaceAvailable: project !== null,
       }))
