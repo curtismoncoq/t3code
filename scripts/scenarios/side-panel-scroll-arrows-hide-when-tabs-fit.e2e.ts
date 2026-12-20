@@ -7,10 +7,7 @@ test(
   "Widening the side panel reveals all tabs that fit",
   WEB,
   async ({ t3, app, browser, screen }) => {
-    const names = ["architecture", "configuration", "implementation", "troubleshooting"].map(
-      (section) => `workspace-${section}-notes.txt`,
-    );
-    const project = await t3.project("demo", Object.fromEntries(names.map((name) => [name, name])));
+    const project = await t3.project("demo");
     const input = {
       project,
       title: "Workspace notes",
@@ -26,13 +23,15 @@ test(
     await browser.setViewport({ width: 1440, height: 900 });
     await t3.open(thread);
     await screen.getByRole("button", "Toggle right panel", { exact: true }).tap();
-    for (const name of names) {
-      await browser.keyboard.press("ControlOrMeta+p");
-      await screen.getByPlaceholder("Search files…").fill(name);
-      await screen.getByRole("option", name, { exact: false }).tap();
+    await screen.getByRole("button", "Others", { exact: true }).tap();
+    await screen.getByRole("button", /^Terminal/).tap();
+    for (let count = 1; count <= 7; count++) {
       await screen
-        .getByRole("button", `Close ${name}`, { exact: true })
+        .getByRole("button", `Close Terminal ${count}`, { exact: true })
         .waitFor({ state: "attached" });
+      if (count === 7) break;
+      await screen.getByRole("button", "Add panel surface", { exact: true }).tap();
+      await screen.getByRole("menuitem", /^Terminal/).tap();
     }
     const arrows = screen.getByRole("group", "Scroll panel tabs");
     await arrows.waitFor();

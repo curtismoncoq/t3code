@@ -1,4 +1,5 @@
 import type { MainBrowser } from "~/mainBrowserTabs";
+import type { MainFile } from "~/mainFileTabs";
 import type { MainTerminal } from "~/mainTerminalTabs";
 import { createContext } from "react";
 import type { Direction } from "~/paneLayout";
@@ -11,12 +12,19 @@ export interface TabDrop {
 }
 export const ThreadPaneContext = createContext<{
   id: string;
+  /** Whose tab order and pins the pane's tabs follow. */
+  workspace: string;
   column: HTMLDivElement | null;
   panelRow: HTMLDivElement | null;
   focused: boolean;
   split: boolean;
   keys: readonly string[];
   ownerKey: string;
+  /** A thread pop-out's panes take no browsers or terminals: they stay in its panel. */
+  filesOnly: boolean;
+  /** A pane shows the chat of this pane's thread. */
+  chatVisible: boolean;
+  file: MainFile | undefined;
   browser: MainBrowser | undefined;
   /**
    * "beside" adds the tab to a new right split, or the most recently focused other pane. With

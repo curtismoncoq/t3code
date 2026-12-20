@@ -59,7 +59,7 @@ test(
     await screen.getByPlaceholder("Search files…").fill("budget.xlsx");
     await screen.getByRole("option", "budget.xlsx", { exact: false }).tap();
     await browser
-      .locator('[data-active-tab="true"]')
+      .locator('[data-thread-tab][aria-current="page"]')
       .getByText("budget.xlsx", { exact: true })
       .waitFor();
     // Cold dev servers can reload while optimizing the Office workers.
@@ -95,7 +95,7 @@ test(
     await screen.getByPlaceholder("Search files…").fill("wraparound.xlsx");
     await screen.getByRole("option", "wraparound.xlsx", { exact: false }).tap();
     await browser
-      .locator('[data-active-tab="true"]')
+      .locator('[data-thread-tab][aria-current="page"]')
       .getByText("wraparound.xlsx", { exact: true })
       .waitFor();
     const overview = screen.getByRole("tab", "Overview");

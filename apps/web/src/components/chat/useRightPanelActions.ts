@@ -1,13 +1,10 @@
 import { msg } from "gt-react";
-import { errorDisplayMessage, thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { m } from "~/i18n/messages";
 import type { ToolCallDiffTarget } from "../../diffPanelStore";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import type { ThreadPreviewState } from "../../previewStateStore";
-import { formatFilePathForClipboard } from "@t3tools/client-runtime/media-actions";
-import { resolveWorkspaceFilePath } from "@t3tools/shared/path";
 import { useStableCallback } from "../../hooks/useStableCallback";
-import { writeTextToClipboard } from "../../hooks/useCopyToClipboard";
 import {
   type DeviceServiceState,
   type ScopedThreadRef,
@@ -30,7 +27,6 @@ import {
   selectSelectedRightPanelSurface,
   selectThreadPanelOpen,
   selectThreadRightPanelState,
-  type FileTabMode,
   type RightPanelIcon,
   rightPanelIconSurface,
   type RightPanelSurface,
@@ -82,8 +78,6 @@ interface RightPanelActionsInput {
   readonly rightPanelMaximized: boolean;
   readonly supportsPullRequests: boolean;
   readonly subagentsSurfaceAvailable: boolean;
-  readonly gitCwd: string | null;
-  readonly activeProjectCwd: string | null;
   readonly onDiffPanelOpen: (() => void) | undefined;
 }
 
@@ -121,8 +115,6 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     rightPanelMaximized,
     supportsPullRequests,
     subagentsSurfaceAvailable,
-    gitCwd,
-    activeProjectCwd,
     onDiffPanelOpen,
   } = input;
 
@@ -227,16 +219,6 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     useRightPanelStore.getState().open(activeThreadRef, "device");
   };
   const addDeviceSurfaceStable = useStableCallback(addDeviceSurface);
-  const openFileSurface = (relativePath: string, tabMode?: FileTabMode) => {
-    if (!activeThreadRef || !activeProject) return;
-    useRightPanelStore.getState().openFile(activeThreadRef, relativePath, undefined, tabMode);
-  };
-  const openFileSurfaceStable = useStableCallback(openFileSurface);
-  const keepFileSurface = (relativePath: string) => {
-    if (!activeThreadRef) return;
-    useRightPanelStore.getState().keepFile(activeThreadRef, relativePath);
-  };
-  const keepFileSurfaceStable = useStableCallback(keepFileSurface);
   const closePreviewPanel = () => {
     if (activeThreadRef) {
       const source = panelSurfaceMiniPlayerSource(activeRightPanelSurface);
@@ -312,9 +294,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     const stored = selectThreadRightPanelState(store.byThreadKey, activeThreadRef);
     const panel = view === window ? stored : withoutConversationSurfaces(stored);
     const surface = rightPanelIconSurface(panel, icon);
-    // From an open file, Files leads back to the tree.
-    if (icon === "files" && activeProject && (!surface || panel.activeIcon === "files"))
-      return addFilesSurface();
+    if (icon === "files" && activeProject) return addFilesSurface();
     if (icon === "pull-request" && supportsPullRequests && pullRequestPanelTarget !== null)
       return addPullRequestSurface();
     // From an open linked item, Linked items leads back to the list.
@@ -373,22 +353,6 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
       useRightPanelStore.getState().moveSurfaces(activeThreadRef, surfaceIds, targetId);
   };
   const moveRightPanelSurfacesStable = useStableCallback(moveRightPanelSurfaces);
-  const copyRightPanelFilePath = (relativePath: string) => {
-    const cwd = gitCwd ?? activeProjectCwd;
-    const clipboardPath = formatFilePathForClipboard(
-      cwd ? resolveWorkspaceFilePath(relativePath, cwd) : relativePath,
-    );
-    void writeTextToClipboard(clipboardPath).then(undefined, (error) => {
-      toastManager.add(
-        stackedThreadToast({
-          type: "error",
-          title: m(msg("Failed to copy path")),
-          description: thrownErrorMessage(error, m) ?? m(msg("An error occurred.")),
-        }),
-      );
-    });
-  };
-  const copyRightPanelFilePathStable = useStableCallback(copyRightPanelFilePath);
   const onOpenToolDiffStable = useStableCallback((target: ToolCallDiffTarget) => {
     if (!isServerThread || !activeThreadRef) return;
     useDiffPanelStore.getState().selectToolCall(activeThreadRef, target);
@@ -425,16 +389,13 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     addPullRequestsSurfaceStable,
     addSubagentsSurfaceStable,
     closePreviewPanelStable,
-    copyRightPanelFilePathStable,
     createBrowserSurface,
     createBrowserSurfaceStable,
     duplicateBrowserSurfaceStable,
-    keepFileSurfaceStable,
     moveRightPanelSurfacesStable,
     onOpenToolDiffStable,
     onToggleDiffStable,
     openChangesFromThreadPanelStable,
-    openFileSurfaceStable,
     openWorkflowRunSurfaceStable,
     selectPanelIconStable,
     toggleRightPanelMaximizedStable,

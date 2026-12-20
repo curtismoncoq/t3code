@@ -7,7 +7,7 @@ import {
   workspaceRelativeFilePath,
 } from "@t3tools/shared/path";
 
-import { useRightPanelStore } from "./rightPanelStore";
+import { openMainFile } from "./mainFileTabs";
 
 interface OpenDiffFilePrimaryActionInput {
   readonly threadRef: ScopedThreadRef | null;
@@ -116,7 +116,7 @@ export function openDiffFilePrimaryAction({
   if (!workspaceFilePath) return;
 
   if (threadRef) {
-    useRightPanelStore.getState().openFile(threadRef, workspaceFilePath);
+    openMainFile(threadRef, workspaceFilePath);
     return;
   }
 

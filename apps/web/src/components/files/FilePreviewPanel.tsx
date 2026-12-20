@@ -1,5 +1,5 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { type FileTabMode, useRightPanelStore } from "~/rightPanelStore";
+import type { FileTabMode } from "~/mainFileTabs";
 import {
   DownloadIcon,
   CopyIcon,
@@ -58,7 +58,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { mediaFileReference } from "@t3tools/client-runtime/media-reference";
-import { FolderTree, Globe2, WrapTextIcon } from "lucide-react";
+import { Globe2, WrapTextIcon } from "lucide-react";
 import * as Schema from "effect/Schema";
 import {
   lazy,
@@ -83,12 +83,11 @@ import { useRemoteOpenState } from "~/remoteOpen";
 import { useClientSettings } from "~/hooks/useSettings";
 import { useTheme } from "~/hooks/useTheme";
 import { useStableCallback } from "~/hooks/useStableCallback";
-import { getLocalStorageItem, setLocalStorageItem, useLocalStorage } from "~/hooks/useLocalStorage";
+import { useLocalStorage } from "~/hooks/useLocalStorage";
 import { useDiffThemeName } from "~/lib/diffRendering";
 import { observeResize } from "~/lib/observeResize";
 import { PREFERRED_HIGHLIGHTER } from "~/lib/syntaxHighlighting";
 import { cn } from "~/lib/utils";
-import { requestWorkspaceFocus } from "~/lib/workspaceFocus";
 import type { ChatFileAttachment } from "~/types";
 import { isHostPath } from "@t3tools/shared/path";
 import { resolvePathLinkTarget } from "@t3tools/shared/fileLinks";
@@ -113,8 +112,7 @@ import { AudioPreview, browserCanPlayAudio } from "./AudioPreview";
 import { BrowserDocumentFrame, isPdfPreviewFile } from "./BrowserDocumentFrame";
 import { DelimitedTablePreview } from "./DelimitedTablePreview";
 import { PreviewImage } from "./PreviewImage";
-import FileBrowserPanel from "./FileBrowserPanel";
-import { FileExplorerPane } from "./FileExplorerPane";
+import FileBrowserPanel, { type ShowComposer } from "./FileBrowserPanel";
 import { FileBreadcrumbs } from "./FileBreadcrumbs";
 import { breadcrumbPathOf, retainedBreadcrumbTrail, trailChildOf } from "./filePath";
 import { ChunkedMarkdown } from "./ChunkedMarkdown";
@@ -123,18 +121,19 @@ import { splitMarkdown } from "@t3tools/shared/markdownChunks";
 import {
   type FileCommentAnnotationEntry,
   type FileCommentAnnotationGroup,
-  type FileCommentLineAnnotation,
   formatFileCommentRange,
   nextFileCommentId,
   normalizeFileCommentRange,
   remapFileCommentAnnotations,
   promptFileCommentEntries,
+  savedFileCommentAnnotations,
 } from "./fileCommentAnnotations";
 import { clearFileEditorNativeSelection, installFileEditorDismissal } from "./fileEditorDismissal";
 import {
   FILE_LINK_REVEAL_ATTRIBUTE,
   FILE_LINK_REVEAL_UNSAFE_CSS,
   FILE_SURFACE_SUBHEADER_CLASS,
+  FileAccessNotice,
   FileSurfaceAction,
   FileSurfaceFailure,
   FileSurfaceLoading,
@@ -158,7 +157,7 @@ import {
   filePreviewReadErrorMessage,
   isMarkdownPreviewFile,
   resolveFilePreviewPath,
-  shouldShowFileExplorer,
+  RENDER_MARKDOWN_STORAGE_KEY,
   workspaceAssetResource,
 } from "./filePreviewMode";
 import { setMarkdownTaskChecked } from "@t3tools/shared/markdownTaskEdits";
@@ -190,20 +189,24 @@ interface FilePreviewPanelProps {
   revealLine: number | null;
   revealRequestId: number;
   onOpenFile: (relativePath: string, tabMode?: FileTabMode) => void;
+  onFocusFile: (relativePath: string) => void;
   onNavigateFolder: (relativePath: string, folderTrail: string, keepSource: boolean) => void;
-  /** Retained descendant breadcrumb path after navigating up; see navigateFolder. */
+  /** Retained descendant breadcrumb path after navigating up; see openMainFolder. */
   folderTrail: string | undefined;
   onPendingChange: (relativePath: string, pending: boolean) => void;
   selectedFilePending: boolean;
   workspaceMutationId: string | null;
+  /** Raised to read the file again. */
+  refreshRevision: number;
+  onRefresh: () => void;
+  onQuote: () => void;
+  showComposer: ShowComposer;
 }
 
 const MermaidFilePreview = lazy(() =>
   import("./MermaidFilePreview").then((module) => ({ default: module.MermaidFilePreview })),
 );
 
-const FILE_EXPLORER_STORAGE_KEY = "t3code.fileExplorerOpen";
-const RENDER_MARKDOWN_STORAGE_KEY = "t3code.renderMarkdown";
 const RENDER_BROWSER_FILE_STORAGE_KEY = "t3code.renderBrowserFile";
 const RENDER_TABLE_STORAGE_KEY = "t3code.renderTable";
 type FilePostRender = <LAnnotation>(
@@ -965,6 +968,7 @@ interface EditableFileSurfaceProps {
   onPostRender: FilePostRender;
   onPendingChange: (relativePath: string, pending: boolean) => void;
   onEditorChange: (editor: FileEditor | null) => void;
+  onQuote: () => void;
 }
 
 interface FileSelectionOverride {
@@ -985,6 +989,7 @@ function EditableFileSurface({
   onPostRender,
   onPendingChange,
   onEditorChange,
+  onQuote,
 }: EditableFileSurfaceProps) {
   const diffThemeName = useDiffThemeName(resolvedTheme);
   const gt = useGT();
@@ -997,7 +1002,13 @@ function EditableFileSurface({
         store.getComposerDraft(composerDraftTarget)?.reviewComments ?? EMPTY_REVIEW_COMMENTS,
     ).map((comment) => comment.id),
   );
-  const [lineAnnotations, setLineAnnotations] = useState<FileCommentLineAnnotation[]>([]);
+  const [lineAnnotations, setLineAnnotations] = useState(() =>
+    savedFileCommentAnnotations(
+      relativePath,
+      useComposerDraftStore.getState().getComposerDraft(composerDraftTarget)?.reviewComments ??
+        EMPTY_REVIEW_COMMENTS,
+    ),
+  );
   const [selectionOverride, setSelectionOverride] = useState<FileSelectionOverride | null>(null);
   const selectedRange =
     selectionOverride?.revealRequestId === revealRequestId ? selectionOverride.range : null;
@@ -1168,6 +1179,7 @@ function EditableFileSurface({
         return entries.length > 0 ? [{ ...annotation, metadata: { entries } }] : [];
       }),
     );
+    if (entry) onQuote();
   };
 
   const beginComment = (range: SelectedLineRange) => {
@@ -1268,6 +1280,7 @@ function EditableFileSurface({
     );
     editorRef.current?.setSelections([]);
     surfaceRef.current?.ownerDocument.defaultView?.getSelection()?.removeAllRanges();
+    onQuote();
   };
   const commentSelectedRange = ({ startLine, endLine }: FileLineSelectionRange) => {
     const range: SelectedLineRange = { start: startLine, end: endLine };
@@ -1408,6 +1421,7 @@ function RenderedMarkdownSurface({
   | "wordWrap"
   | "onPostRender"
   | "onEditorChange"
+  | "onQuote"
 > & {
   threadRef: ScopedThreadRef;
   readOnly: boolean;
@@ -1452,15 +1466,6 @@ function renderedToggleLabel(
   return rendered ? resolve(msg("Show HTML source")) : resolve(msg("Show rendered page"));
 }
 
-function initialExplorerOpen(): boolean {
-  try {
-    return getLocalStorageItem(FILE_EXPLORER_STORAGE_KEY, Schema.Boolean) ?? true;
-  } catch (error) {
-    console.error(error);
-    return true;
-  }
-}
-
 export default function FilePreviewPanel(props: FilePreviewPanelProps) {
   const relativePath =
     props.attachment === undefined
@@ -1493,16 +1498,19 @@ function FilePreviewPanelContent({
   revealLine,
   revealRequestId,
   onOpenFile,
+  onFocusFile,
   onNavigateFolder,
   folderTrail,
   onPendingChange,
   selectedFilePending,
   workspaceMutationId,
+  refreshRevision,
+  onRefresh,
+  onQuote,
+  showComposer,
 }: FilePreviewPanelProps) {
-  const handlePendingChange = useStableCallback((path: string, pending: boolean) => {
-    if (pending) useRightPanelStore.getState().keepFile(threadRef, path);
-    onPendingChange(path, pending);
-  });
+  const handlePendingChange = useStableCallback(onPendingChange);
+  const handleQuote = useStableCallback(onQuote);
   const relativePath =
     attachment === undefined ? resolveFilePreviewPath(requestedPath, cwd) : requestedPath;
   const draft = typeof composerDraftTarget === "string";
@@ -1519,6 +1527,7 @@ function FilePreviewPanelContent({
         contents: selection.contents,
       }),
     );
+    onQuote();
   };
   const gt = useGT();
   const sizeFormat = new Intl.NumberFormat(useFormattingLocale());
@@ -1567,7 +1576,6 @@ function FilePreviewPanelContent({
     attachment === undefined && relativePath !== null,
     m,
   );
-  const [fileRefreshRevision, setFileRefreshRevision] = useState(0);
   const attemptedPath = file.readError?.resolvedPath ?? file.readError?.operationPath;
   // Folder links fail file reads; retain mutation refresh to detect conversion to files. Host folders own
   // roots; folderTrail keeps descendants.
@@ -1589,13 +1597,7 @@ function FilePreviewPanelContent({
   });
   // Everything preview-related keys off previewPath; a folder has no preview.
   const previewPath = isFolder ? null : relativePath;
-  const [explorerOpen, setExplorerOpen] = useState(initialExplorerOpen);
   const [documentActionsSlot, setDocumentActionsSlot] = useState<HTMLElement | null>(null);
-  const showExplorer = shouldShowFileExplorer({
-    relativePath: previewPath,
-    explorerOpen,
-    attachmentOpen: attachment !== undefined,
-  });
   const [renderMarkdownPreferred, setRenderMarkdownPreferred] = useLocalStorage(
     RENDER_MARKDOWN_STORAGE_KEY,
     false,
@@ -1725,27 +1727,6 @@ function FilePreviewPanelContent({
     focusEditorFromContent();
   };
   const handleEditorChangeStable = useStableCallback(handleEditorChange);
-  const focusEditorOnTreeRowClickOrEnter = (event: {
-    nativeEvent: Event;
-    altKey: boolean;
-    ctrlKey: boolean;
-    metaKey: boolean;
-    shiftKey: boolean;
-  }) => {
-    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-    const row = event.nativeEvent
-      .composedPath()
-      .find(
-        (node): node is Element =>
-          node instanceof Element && node.matches('[role="treeitem"][data-item-path]'),
-      );
-    const path = row?.getAttribute("data-item-path");
-    if (!path || path.endsWith("/")) return;
-    requestWorkspaceFocus(
-      { area: "panel", selector: "[data-file-content-focus]" },
-      row?.ownerDocument,
-    );
-  };
   const rendered = isMermaid
     ? renderMermaid
     : isMarkdown
@@ -1800,7 +1781,7 @@ function FilePreviewPanelContent({
       !selectedFilePending
       ? revisionedQuery(
           getProjectFileQueryAtom(environmentId, cwd, relativePath),
-          workspaceMutationId,
+          withRefreshRevision(workspaceMutationId, refreshRevision),
         )
       : NO_FILE_REVISION_ATOM,
   );
@@ -1836,18 +1817,6 @@ function FilePreviewPanelContent({
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- A new path or trail re-renders the crumbs, and read access mounts them, so the current one scrolls back into view.
   }, [breadcrumbPath, breadcrumbTrail, canReadFiles]);
 
-  const toggleExplorer = () => {
-    setExplorerOpen((current) => {
-      const next = !current;
-      try {
-        setLocalStorageItem(FILE_EXPLORER_STORAGE_KEY, next, Schema.Boolean);
-      } catch (error) {
-        console.error(error);
-      }
-      return next;
-    });
-  };
-
   const handleOpenInBrowser = () => {
     if (!canReadFiles || !canOperatePreview || !absolutePath || !environmentHttpBaseUrl) return;
     void (async () => {
@@ -1873,21 +1842,7 @@ function FilePreviewPanelContent({
     })();
   };
 
-  if (attachment === undefined && !canReadFiles) {
-    if (fileAccess.isPending) {
-      return (
-        <div className="flex min-h-0 flex-1 items-center justify-center gap-2 text-sm text-muted-foreground">
-          <Spinner className="size-4" />
-          <T>Checking file access...</T>
-        </div>
-      );
-    }
-    return (
-      <div className="p-4 text-sm text-muted-foreground">
-        {fileAccess.error ?? gt`This connection cannot read host files.`}
-      </div>
-    );
-  }
+  if (attachment === undefined && !canReadFiles) return <FileAccessNotice {...fileAccess} />;
 
   const showsHeader = breadcrumbPath !== null && breadcrumbTrail !== null;
   return (
@@ -1995,15 +1950,6 @@ function FilePreviewPanelContent({
           ) : null}
           {/* Document previews render their actions here instead of a second header row. */}
           <div ref={setDocumentActionsSlot} className="contents" />
-          {!isHostFile && previewPath !== null ? (
-            <FileSurfaceAction
-              label={explorerOpen ? gt`Hide file explorer` : gt`Show file explorer`}
-              pressed={explorerOpen}
-              onPress={toggleExplorer}
-            >
-              <FolderTree className="size-3.5" />
-            </FileSurfaceAction>
-          ) : null}
         </div>
       ) : null}
       {relativePath && !attachment && !isHostFile && !canWriteFiles && !fileAccess.isPending ? (
@@ -2065,7 +2011,7 @@ function FilePreviewPanelContent({
               absolutePath={absolutePath}
               workspaceRoot={cwd}
               name={relativePath}
-              workspaceMutationId={withRefreshRevision(workspaceMutationId, fileRefreshRevision)}
+              workspaceMutationId={withRefreshRevision(workspaceMutationId, refreshRevision)}
             />
           ) : relativePath && isAudio && absolutePath ? (
             <WorkspaceAudioPreview
@@ -2076,7 +2022,7 @@ function FilePreviewPanelContent({
               absolutePath={absolutePath}
               workspaceRoot={cwd}
               name={relativePath}
-              workspaceMutationId={withRefreshRevision(workspaceMutationId, fileRefreshRevision)}
+              workspaceMutationId={withRefreshRevision(workspaceMutationId, refreshRevision)}
             />
           ) : relativePath && isImage && absolutePath ? (
             <WorkspaceImagePreview
@@ -2088,7 +2034,7 @@ function FilePreviewPanelContent({
               workspaceRoot={cwd}
               alt={relativePath}
               workspaceMutationId={workspaceMutationId}
-              refreshRevision={fileRefreshRevision}
+              refreshRevision={refreshRevision}
             />
           ) : relativePath && renderBrowserFile && absolutePath ? (
             <WorkspaceBrowserPreview
@@ -2100,11 +2046,11 @@ function FilePreviewPanelContent({
               workspaceRoot={cwd}
               title={relativePath}
               workspaceMutationId={workspaceMutationId}
-              refreshRevision={fileRefreshRevision}
+              refreshRevision={refreshRevision}
             />
           ) : relativePath && absolutePath && showsLargeText ? (
             <WorkspaceLargeTextPreview
-              key={`${threadRef.threadId}:${absolutePath}:${renderTable}:${renderMarkdown}:${fileRefreshRevision}`}
+              key={`${threadRef.threadId}:${absolutePath}:${renderTable}:${renderMarkdown}:${refreshRevision}`}
               environmentId={environmentId}
               threadRef={threadRef}
               absolutePath={absolutePath}
@@ -2117,7 +2063,7 @@ function FilePreviewPanelContent({
               sizeBytes={file.data?.byteLength ?? 0}
               onPostRender={(complete) => fileLineReveal("codeView", complete)}
               workspaceMutationId={workspaceMutationId}
-              refreshRevision={fileRefreshRevision}
+              refreshRevision={refreshRevision}
               revealLine={revealLine}
               revealRequestId={revealRequestId}
               wordWrap={wordWrap}
@@ -2138,7 +2084,7 @@ function FilePreviewPanelContent({
               workspaceRoot={cwd}
               name={relativePath.split(/[\\/]/).at(-1) || relativePath}
               workspaceMutationId={workspaceMutationId}
-              refreshRevision={fileRefreshRevision}
+              refreshRevision={refreshRevision}
               actionsTarget={showsHeader ? documentActionsSlot : undefined}
             />
           ) : relativePath && file.error && file.data === null ? (
@@ -2191,7 +2137,7 @@ function FilePreviewPanelContent({
                 threadRef={threadRef}
                 contents={file.data.contents}
                 // A refresh re-mints embedded images too; their cached URLs keep the old bytes.
-                workspaceMutationId={withRefreshRevision(workspaceMutationId, fileRefreshRevision)}
+                workspaceMutationId={withRefreshRevision(workspaceMutationId, refreshRevision)}
                 readOnly={
                   file.data.truncated || file.data.readOnly === true || isHostFile || !canWriteFiles
                 }
@@ -2234,50 +2180,32 @@ function FilePreviewPanelContent({
                   onPostRender={fileLineReveal("virtualizer")}
                   onPendingChange={handlePendingChange}
                   onEditorChange={handleEditorChangeStable}
+                  onQuote={handleQuote}
                 />
               </DiffWorkerPoolProvider>
             )
           ) : null}
         </div>
-        {showExplorer ? (
-          <FileExplorerPane resizable={Boolean(previewPath)}>
-            <div
-              className="contents"
-              onClick={focusEditorOnTreeRowClickOrEnter}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") focusEditorOnTreeRowClickOrEnter(event);
-              }}
-            >
-              <FileBrowserPanel
-                key={`${environmentId}:${hostFolderPath ?? cwd}`}
-                environmentId={environmentId}
-                cwd={hostFolderPath ?? cwd}
-                projectName={hostFolderPath ?? projectName}
-                hostFolder={hostFolderPath !== null}
-                selectedPath={
-                  hostFolderPath === null
-                    ? relativePath
-                    : trailChildOf(hostFolderPath, breadcrumbTrail ?? hostFolderPath)
-                }
-                selectedPathRevealId={revealRequestId}
-                onOpenFile={onOpenFile}
-                onOpenFilePreview={(path) => {
-                  setRenderMarkdownPreferred(true);
-                  onOpenFile(path);
-                }}
-                answersPanelFind={!previewPath}
-                workspaceMutationId={workspaceMutationId}
-                {...(previewPath
-                  ? {
-                      onRefreshSelectedFile: () => {
-                        if (!isDocument && !isPdf && !isMedia) file.refresh();
-                        setFileRefreshRevision((value) => value + 1);
-                      },
-                    }
-                  : {})}
-              />
-            </div>
-          </FileExplorerPane>
+        {previewPath === null && attachment === undefined ? (
+          <FileBrowserPanel
+            key={`${environmentId}:${hostFolderPath ?? cwd}`}
+            environmentId={environmentId}
+            cwd={hostFolderPath ?? cwd}
+            projectName={hostFolderPath ?? projectName}
+            hostFolder={hostFolderPath !== null}
+            selectedPath={
+              hostFolderPath === null
+                ? relativePath
+                : trailChildOf(hostFolderPath, breadcrumbTrail ?? hostFolderPath)
+            }
+            selectedPathRevealId={revealRequestId}
+            onOpenFile={onOpenFile}
+            onFocusFile={onFocusFile}
+            onRefresh={onRefresh}
+            showComposer={showComposer}
+            answersPanelFind
+            workspaceMutationId={workspaceMutationId}
+          />
         ) : null}
       </div>
     </div>

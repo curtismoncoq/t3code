@@ -1,10 +1,12 @@
 import { ArrowLeftRightIcon, ArrowUpDownIcon } from "lucide-react";
 import { useMainBrowsers, placeMainBrowser, requestBrowserUrlFocus } from "~/mainBrowserTabs";
 import { setActivePreviewTab } from "~/previewStateStore";
+import { registerMainFileView, useMainFiles } from "~/mainFileTabs";
 import { useMainTerminals } from "~/mainTerminalTabs";
 import { focusTerminal } from "~/lib/terminalFocus";
 import { useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
-import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
+import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
+import type { ScopedThreadRef } from "@t3tools/contracts";
 import { use, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { T } from "gt-react";
 import { startWorkspaceTabDrag } from "./chat/workspaceTabDrag";
@@ -126,70 +128,115 @@ function restoredLaunchFocus(
   return tools[saved.key]?.owner === owner ? saved.key : undefined;
 }
 
+const NO_TOOLS = {};
+
+/**
+ * Gives the threads of `source`'s workspace their tabs and panes. `draftKey` is the shown thread
+ * while it has no shell of its own: a new agent tab of `source`, or any new thread without one.
+ */
 export function ThreadPanes({
   source,
   children,
   draftKey,
-}: {
-  source: ThreadShell;
-  children: ReactNode;
-  draftKey?: string | undefined;
-}) {
-  const { workspace, threads } = useThreadWorkspace(source);
+}: { children: ReactNode } & (
+  | { source: ThreadShell; draftKey?: string | undefined }
+  | { source: ThreadShell | null; draftKey: string }
+)) {
+  const view = useThreadWorkspace(source);
   return (
-    <PaneGroup workspace={workspace} source={source} draftKey={draftKey} threads={threads}>
+    <PaneGroup
+      workspace={view?.workspace ?? draftKey!}
+      sourceKey={source ? threadShellKey(source) : draftKey!}
+      draftKey={draftKey}
+      threads={view?.threads ?? []}
+    >
       {children}
     </PaneGroup>
   );
 }
 
+/** A thread in its own window: its chat, and the files opened there beside it. */
+export function ThreadPopoutChat({
+  threadRef,
+  shell,
+}: {
+  threadRef: ScopedThreadRef;
+  /** Null until the thread is listed. */
+  shell: ThreadShell | null;
+}) {
+  const key = scopedThreadKey(threadRef);
+  return (
+    <PaneGroup
+      popout
+      workspace={`popout:${key}`}
+      sourceKey={key}
+      draftKey={shell ? undefined : key}
+      threads={shell ? [shell] : []}
+    >
+      <ChatView
+        environmentId={threadRef.environmentId}
+        threadId={threadRef.threadId}
+        routeKind="server"
+      />
+    </PaneGroup>
+  );
+}
+
 function PaneGroup({
+  popout = false,
   workspace,
-  source,
+  sourceKey,
   draftKey,
   threads,
   children,
 }: {
+  popout?: boolean;
   workspace: string;
-  source: ThreadShell;
-  draftKey: string | undefined;
+  sourceKey: string;
+  draftKey?: string | undefined;
   threads: readonly ThreadShell[];
   children: ReactNode;
 }) {
   const navigate = useNavigate();
   const router = useRouter();
   const background = use(BackgroundThreadContext);
-  const composer = use(ComposerHandleContext);
+  const localComposer = useRef(null);
+  const composer = use(ComposerHandleContext) ?? localComposer;
   const [layout, setLayout] = useTabLayout(workspace);
   const [panes, setPanes] = useLocalStorage(panesStorageKey(workspace), defaultPanes, PaneLayout);
   const popouts = useThreadPopoutStore((state) => state.popouts);
-  const sourceKey = threadShellKey(source);
-  const terminals = useMainTerminals((state) => state.tabs);
-  const browsers = useMainBrowsers((state) => state.tabs);
+  const mainTerminals = useMainTerminals((state) => state.tabs);
+  const mainBrowsers = useMainBrowsers((state) => state.tabs);
+  // A pop-out keeps these in its panel.
+  const terminals: typeof mainTerminals = popout ? NO_TOOLS : mainTerminals;
+  const browsers: typeof mainBrowsers = popout ? NO_TOOLS : mainBrowsers;
+  const files = useMainFiles((state) => state.tabs);
+  const toolOwner = (key: string) => (terminals[key] ?? browsers[key] ?? files[key])?.owner;
   const routeState = useRouterState({ select: (state) => state.location.state });
-  const routeTab = routeState.mainToolKey;
+  // The route is the main window's, so a pop-out selects its tabs itself.
+  const [popoutTab, setPopoutTab] = useState<string>();
+  const routeTab = popout ? popoutTab : routeState.mainToolKey;
   const owner = draftKey ?? sourceKey;
-  const launchTab = background
-    ? undefined
-    : restoredLaunchFocus(router, routeState, !routeTab && !draftKey, workspace, owner, {
-        ...terminals,
-        ...browsers,
-      });
-  const current =
-    routeTab && (terminals[routeTab] ?? browsers[routeTab])?.owner === owner
-      ? routeTab
-      : (launchTab ?? owner);
+  const launchTab =
+    background || popout
+      ? undefined
+      : restoredLaunchFocus(router, routeState, !routeTab && !draftKey, workspace, owner, {
+          ...terminals,
+          ...browsers,
+          ...files,
+        });
+  const current = routeTab && toolOwner(routeTab) === owner ? routeTab : (launchTab ?? owner);
   const candidates = threads.filter((member) => {
     const key = threadShellKey(member);
     return key === sourceKey || !popouts.some((item) => item.key === key);
   });
-  const visible = workspaceTabs(candidates, layout, current, terminals, browsers).map(
+  const visible = workspaceTabs(candidates, layout, current, terminals, browsers, files).map(
     (item) => item.key,
   );
   if (draftKey) {
     visible.push(draftKey);
-    for (const tool of [...Object.values(terminals), ...Object.values(browsers)])
-      if (tool.owner === draftKey) visible.push(tool.key);
+    for (const tools of [terminals, browsers, files])
+      for (const tool of Object.values(tools)) if (tool.owner === draftKey) visible.push(tool.key);
   }
   if (!visible.includes(current)) visible.push(current);
   const ids = paneIds(panes.tree);
@@ -239,13 +286,14 @@ function PaneGroup({
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Restore drawer visibility before the incoming thread paints, then follow terminal actions.
   useLayoutEffect(() => {
     const ref = parseScopedThreadKey(owner);
-    const unsubscribe = ref && !background ? bindWorkspaceDrawer(workspace, ref) : undefined;
+    const unsubscribe =
+      ref && !background && !popout ? bindWorkspaceDrawer(workspace, ref) : undefined;
     return () => {
       unsubscribe?.();
       drag.current?.();
       drag.current = null;
     };
-  }, [workspace, owner, background]);
+  }, [workspace, owner, background, popout]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Tracks the last input kind so only keyboard focus moves activate a pane.
   useEffect(() => {
     const doc = root.current?.ownerDocument;
@@ -274,9 +322,9 @@ function PaneGroup({
   }, [launchTab, routeTab, navigate]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Saves the focused tab so the next launch can restore it.
   useLayoutEffect(() => {
-    if (!background && !draftKey)
+    if (!background && !draftKey && !popout)
       writeLocalStorageValue(paneFocusStorageKey(workspace), current, null, FocusedTab);
-  }, [workspace, current, background, draftKey]);
+  }, [workspace, current, background, draftKey, popout]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Remember pane focus order so links open beside in the pane used last.
   useLayoutEffect(() => {
     recentPanes.current = [focused, ...recentPanes.current.filter((id) => id !== focused)];
@@ -320,19 +368,23 @@ function PaneGroup({
     if (!active.closest(`[data-thread-pane="${CSS.escape(pane)}"]`)) active.blur();
   }
   function open(key: string) {
-    const tool = useMainTerminals.getState().tabs[key] ?? useMainBrowsers.getState().tabs[key];
+    const tool =
+      useMainTerminals.getState().tabs[key] ??
+      useMainBrowsers.getState().tabs[key] ??
+      useMainFiles.getState().tabs[key];
     const ref = parseScopedThreadKey(tool?.owner ?? key);
     if (!ref) return;
     if (key !== current)
       releaseFocus(placement[key], tool && "tabId" in tool ? tool.tabId : undefined);
     if (tool && "terminalId" in tool) focusTerminal(ref, tool.terminalId);
-    else if (tool) {
+    else if (tool && "tabId" in tool) {
       setActivePreviewTab(ref, tool.tabId);
       if (tool.unread) useMainBrowsers.getState().put({ ...tool, unread: false });
     }
     if (key === current) return;
     const state = tool ? { mainToolKey: key } : {};
-    if (draftKey && (tool?.owner ?? key) === draftKey) void navigate({ to: ".", state });
+    if (popout) setPopoutTab(tool ? key : undefined);
+    else if (draftKey && (tool?.owner ?? key) === draftKey) void navigate({ to: ".", state });
     else
       void navigate({
         to: "/$environmentId/$threadId",
@@ -340,17 +392,40 @@ function PaneGroup({
         state,
       });
   }
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Previews open asynchronously; place their tabs against the latest committed layout.
+  /** The pane a thread's file opens in: the focused one, unless only another shows the thread. */
+  function filePane(fileOwner: string) {
+    if (fileOwner === owner) return focused;
+    const showing = [...selections].find(([, key]) => (toolOwner(key) ?? key) === fileOwner);
+    return showing?.[0] ?? focused;
+  }
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Previews and files open from outside this render; place their tabs against the latest committed layout.
   useLayoutEffect(() => {
     live.current = { workspace, current, focused, ids: paneIds(tree), placement, open };
+    const unregister = registerMainFileView({
+      shows: (fileOwner) =>
+        fileOwner === owner || candidates.some((member) => threadShellKey(member) === fileOwner),
+      paneKeys: (fileOwner) => visible.filter((key) => placement[key] === filePane(fileOwner)),
+      open: (key, fileOwner) => {
+        const pane = filePane(fileOwner);
+        if (!placement[key])
+          setPanes((prev) => ({
+            ...prev,
+            placement: { ...prev.placement, [key]: pane },
+            selections: { ...prev.selections, [pane]: key },
+          }));
+        open(key);
+      },
+    });
     return () => {
       live.current = null;
+      unregister();
     };
   });
   function move(key: string, drop: TabDrop) {
     const target = drop.pane;
     const origin = placement[key];
     if (!origin || !selections.has(target)) return;
+    useMainFiles.getState().keep(key);
     if (!drop.direction) {
       if (drop.before === key) return;
       const order = visible.filter((item) => item !== key);
@@ -500,7 +575,8 @@ function PaneGroup({
     const key = selections.get(node)!;
     const terminal = terminals[key];
     const browser = browsers[key];
-    const ref = parseScopedThreadKey(terminal?.owner ?? browser?.owner ?? key);
+    const ownerKey = toolOwner(key) ?? key;
+    const ref = parseScopedThreadKey(ownerKey);
     if (!ref) return [];
     const active = node === focused;
     const keys = visible.filter((item) => placement[item] === node);
@@ -534,9 +610,13 @@ function PaneGroup({
         <ThreadPaneContext
           value={{
             id: node,
-            ownerKey: terminal?.owner ?? browser?.owner ?? key,
+            workspace,
+            ownerKey,
+            chatVisible: [...selections.values()].includes(ownerKey),
             terminal,
             browser,
+            file: files[key],
+            filesOnly: popout,
             placeBrowser: (tabId, where = "here", focusUrlFrom) => {
               const toolKey = placeMainBrowser(ref, tabId);
               // This runs after an async open: if the workspace changed or this pane was merged
@@ -586,12 +666,11 @@ function PaneGroup({
                 });
             },
             placeTerminal: (terminalId, title, launch) => {
-              const owner = terminal?.owner ?? browser?.owner ?? key;
-              const toolKey = "terminal:" + JSON.stringify([owner, terminalId]);
+              const toolKey = "terminal:" + JSON.stringify([ownerKey, terminalId]);
               const destination = launch && launch !== "tab" ? randomUUID() : node;
               useMainTerminals
                 .getState()
-                .put({ key: toolKey, owner, terminalId, title, launch: !!launch });
+                .put({ key: toolKey, owner: ownerKey, terminalId, title, launch: !!launch });
               setPanes((prev) => ({
                 ...prev,
                 tree:

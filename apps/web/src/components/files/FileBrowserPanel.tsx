@@ -12,15 +12,25 @@ import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 import { serializeComposerFileLink } from "@t3tools/shared/composerTrigger";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Cause from "effect/Cause";
+import * as Schema from "effect/Schema";
 import { T, useGT, useMessages } from "gt-react";
 import { ChevronsDownUpIcon, ChevronsUpDownIcon } from "lucide-react";
-import { type Ref, useEffect, useEffectEvent, useRef, useState } from "react";
+import {
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
+  type Ref,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
 
 import { Button } from "~/components/ui/button";
 import { InputGroup, InputGroupInput } from "~/components/ui/input-group";
 import { toastManager } from "~/components/ui/toast";
-import { useComposerHandleContext } from "~/composerHandleContext";
 import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
+import type { ComposerHandleRef } from "~/composerHandleContext";
+import { useLocalStorage } from "~/hooks/useLocalStorage";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { useTheme } from "~/hooks/useTheme";
 import { useWorkspaceMutationRefresh } from "~/hooks/useWorkspaceMutationRefresh";
@@ -34,7 +44,7 @@ import {
 } from "~/pierre-tree-theme";
 
 import { joinHostPath } from "./filePath";
-import { isMarkdownPreviewFile } from "./filePreviewMode";
+import { isMarkdownPreviewFile, RENDER_MARKDOWN_STORAGE_KEY } from "./filePreviewMode";
 import { createFileTreeDragMentionController } from "./fileTreeDragMention";
 import {
   areAllDirectoriesExpanded,
@@ -49,11 +59,14 @@ import { loadFileAncestors } from "./loadFileAncestors";
 import { useDirectoryEntries } from "./useDirectoryEntries";
 import { useFileDownload } from "./useFileDownload";
 import { useProjectPathSearch } from "~/state/queries";
-import type { FileTabMode } from "~/rightPanelStore";
+import type { FileTabMode } from "~/mainFileTabs";
 import { isMacPlatform } from "~/lib/utils";
 import { useOwnerWindow } from "~/lib/ownerWindow";
 import { type PreviewAction, subscribePreviewAction } from "../preview/previewActionBus";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
+
+/** Brings up the chat when another tab covers it, and gives its composer once that is ready. */
+export type ShowComposer = () => Promise<ComposerHandleRef["current"]>;
 
 interface FileBrowserPanelProps {
   environmentId: EnvironmentId;
@@ -62,11 +75,14 @@ interface FileBrowserPanelProps {
   selectedPath: string | null;
   selectedPathRevealId: number;
   onOpenFile: (relativePath: string, tabMode?: FileTabMode) => void;
-  onOpenFilePreview?: (relativePath: string) => void;
+  /** Moves focus into a file that was just opened, once it takes text input. */
+  onFocusFile: (relativePath: string) => void;
   /** Host-folder entries use absolute paths. Avoid full traversal: disable expand-all and search only
    * loaded folders. */
   hostFolder?: boolean;
-  onRefreshSelectedFile?: () => void;
+  /** Reads the open files again too. */
+  onRefresh: () => void;
+  showComposer: ShowComposer;
   workspaceMutationId: string | null;
   answersPanelFind?: boolean;
 }
@@ -179,8 +195,9 @@ export default function FileBrowserPanel({
   selectedPath,
   selectedPathRevealId,
   onOpenFile,
-  onOpenFilePreview,
-  onRefreshSelectedFile,
+  onFocusFile,
+  onRefresh,
+  showComposer,
   workspaceMutationId,
   hostFolder = false,
   answersPanelFind = false,
@@ -190,7 +207,7 @@ export default function FileBrowserPanel({
   const gt = useGT();
   const messages = useMessages();
   const { resolvedTheme } = useTheme();
-  const composerRef = useComposerHandleContext();
+  const [, setRenderMarkdown] = useLocalStorage(RENDER_MARKDOWN_STORAGE_KEY, false, Schema.Boolean);
   const fileContextMenu = useFileContextMenu(environmentId);
   const downloadFile = useFileDownload(environmentId);
   const {
@@ -254,9 +271,7 @@ export default function FileBrowserPanel({
       };
       const fileMenuItems = fileContextMenu.buildItems(fileTarget);
       const canOpenPreview =
-        onOpenFilePreview !== undefined &&
-        entryKindsRef.current.get(relativePath) === "file" &&
-        isMarkdownPreviewFile(relativePath);
+        entryKindsRef.current.get(relativePath) === "file" && isMarkdownPreviewFile(relativePath);
       // The app menu owns focus; the tree's outside-click handler would dismiss it before click.
       context.close({ restoreFocus: !pointerIsFresh });
       void settlePromise(async () => {
@@ -283,7 +298,8 @@ export default function FileBrowserPanel({
           return;
         }
         if (clicked === "open-preview") {
-          onOpenFilePreview?.(panelPath(relativePath));
+          setRenderMarkdown(true);
+          onOpenFile(panelPath(relativePath));
           return;
         }
         if (clicked === "download") {
@@ -304,7 +320,7 @@ export default function FileBrowserPanel({
           return;
         }
         if (clicked === "add-to-chat") {
-          const composer = composerRef?.current;
+          const composer = await showComposer();
           if (!composer) {
             toastManager.add({
               type: "error",
@@ -529,7 +545,33 @@ export default function FileBrowserPanel({
   const handleRefresh = () => {
     refreshDirectories();
     if (query.trim()) pathSearch.refresh();
-    onRefreshSelectedFile?.();
+    onRefresh();
+  };
+  const filePathOfRow = (event: ReactMouseEvent | ReactKeyboardEvent) => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return null;
+    const row = event.nativeEvent
+      .composedPath()
+      .find(
+        (node): node is Element =>
+          node instanceof Element && node.matches('[role="treeitem"][data-item-path]'),
+      );
+    const path = row?.getAttribute("data-item-path");
+    return path && entryKindsRef.current.get(path) === "file" ? path : null;
+  };
+  const reopenSelectedFile = (
+    event: ReactMouseEvent | ReactKeyboardEvent,
+    tabMode: FileTabMode,
+  ) => {
+    const path = filePathOfRow(event);
+    // Pierre emits no change for its sole selected row; read before it acts to avoid double opens.
+    const selected = model.getSelectedPaths();
+    if (path === null || selected.length !== 1 || selected[0] !== path) return;
+    treeSelectionPathRef.current = path;
+    onOpenFile(panelPath(path), tabMode);
+  };
+  const focusOpenedFile = (event: ReactMouseEvent | ReactKeyboardEvent) => {
+    const path = filePathOfRow(event);
+    if (path !== null) onFocusFile(panelPath(path));
   };
   useWorkspaceMutationRefresh({
     mutationId: workspaceMutationId,
@@ -743,30 +785,16 @@ export default function FileBrowserPanel({
           aria-label={gt`${{ projectName }} files`}
           className="min-h-0 flex-1 overflow-hidden"
           onClickCapture={(event) => {
-            if (
-              event.defaultPrevented ||
-              event.button !== 0 ||
-              event.ctrlKey ||
-              event.metaKey ||
-              event.shiftKey ||
-              event.altKey ||
-              dragMention.isDragInProgress()
-            ) {
+            if (event.defaultPrevented || event.button !== 0 || dragMention.isDragInProgress())
               return;
-            }
-            // Pierre emits no change for its sole selected row; read before the click to avoid double opens.
-            const selected = model.getSelectedPaths();
-            const path = selected.length === 1 ? selected[0] : undefined;
-            if (!path || entryKindsRef.current.get(path) !== "file") return;
-            const clickedSelectedRow = event.nativeEvent
-              .composedPath()
-              .some(
-                (node) =>
-                  node instanceof HTMLElement && node.getAttribute("data-item-path") === path,
-              );
-            if (!clickedSelectedRow) return;
-            treeSelectionPathRef.current = path;
-            onOpenFile(panelPath(path), event.detail >= 2 ? "kept" : "preview");
+            reopenSelectedFile(event, event.detail >= 2 ? "kept" : "preview");
+          }}
+          onClick={focusOpenedFile}
+          onKeyDownCapture={(event) => {
+            if (event.key === "Enter") reopenSelectedFile(event, "preview");
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") focusOpenedFile(event);
           }}
           style={pierreTreeStyle(resolvedTheme)}
           onPointerOver={titleClippedPierreTreeRow}

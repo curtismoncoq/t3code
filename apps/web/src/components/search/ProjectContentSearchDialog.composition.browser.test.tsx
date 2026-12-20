@@ -1,11 +1,12 @@
 import "~/index.css";
 
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import { act, render } from "../../../test/render";
-import { useRightPanelStore } from "../../rightPanelStore";
+import { useMainFiles } from "../../mainFileTabs";
 import { ProjectContentSearchDialog } from "./ProjectContentSearchDialog";
 
 const threadRef = {
@@ -52,7 +53,8 @@ vi.mock("~/state/queries", async (original) => ({
 }));
 
 it("ignores composing keys in the search", async () => {
-  using openFile = vi.spyOn(useRightPanelStore.getState(), "openFile").mockImplementation(() => {});
+  useMainFiles.setState({ tabs: {} });
+  const openFiles = () => Object.values(useMainFiles.getState().tabs);
   const onOpenChange = vi.fn();
   await using _screen = await render(<ProjectContentSearchDialog onOpenChange={onOpenChange} />);
   const input = page.getByRole("combobox");
@@ -68,11 +70,13 @@ it("ignores composing keys in the search", async () => {
     await act(() => input.element().dispatchEvent(event));
   }
   expect(onOpenChange).not.toHaveBeenCalled();
-  expect(openFile).not.toHaveBeenCalled();
+  expect(openFiles()).toEqual([]);
 
   await userEvent.keyboard("{Enter}");
   expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
-  expect(openFile).toHaveBeenCalledExactlyOnceWith(threadRef, "a.ts", 1);
+  expect(openFiles()).toMatchObject([
+    { owner: scopedThreadKey(threadRef), path: "a.ts", revealLine: 1 },
+  ]);
 });
 
 it("counts every match of a file, not only the rendered ones", async () => {

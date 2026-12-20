@@ -16,13 +16,13 @@ import { ThreadPaneContext } from "./threadPaneContext";
 
 /**
  * Opens web links as main browser tabs owned by the pane's thread, so the tab keeps that
- * thread's environment, project and preview runtime. Null outside thread panes.
+ * thread's environment, project and preview runtime. Null where no pane takes browsers.
  */
 export function usePaneLinkOpener() {
   const pane = use(ThreadPaneContext);
   const openPreview = useAtomCommand(previewEnvironment.open, { reportFailure: false });
   const owner = pane ? parseScopedThreadKey(pane.ownerKey) : null;
-  if (!pane || !owner) return null;
+  if (!pane || pane.filesOnly || !owner) return null;
   return {
     /** Read at click time: preview access follows the connection's grants. */
     available: () => canOpenLinksInApp(owner),

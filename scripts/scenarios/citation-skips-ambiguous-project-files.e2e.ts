@@ -27,7 +27,7 @@ test(
     try {
       await expect(
         browser
-          .locator("[data-right-panel-surface-content]")
+          .locator('[data-workspace-area^="file:"]')
           .getByText("The file could not be accessed or read. It may be missing or inaccessible."),
       ).toBeVisible();
     } finally {

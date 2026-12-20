@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { PreviewPanel } from "./chat/RightPanelSurfaceContent";
 import { getConfiguredPreviewUrls } from "./preview/previewEmptyStateLogic";
+import { openMainFile, removeThreadFiles } from "~/mainFileTabs";
 import { mainTerminalIds, useMainTerminals } from "~/mainTerminalTabs";
 import { m } from "../i18n/messages";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
@@ -60,6 +61,7 @@ import { recallCheckoutIsRepo, rememberCheckoutIsRepo } from "./ChatView.logic";
 import { useLogicalProjectEnvironments } from "../hooks/useLogicalProjectEnvironments";
 import { useStableCallback } from "../hooks/useStableCallback";
 import { useProjectScriptEditing } from "./chat/useProjectScriptEditing";
+import { MainFileView } from "./chat/MainFileView";
 import { RightPanelSurfaceContent } from "./chat/RightPanelSurfaceContent";
 import {
   filterNonRolledBackSubagentShells,
@@ -509,8 +511,6 @@ const EMPTY_TURN_ITEMS: ThreadStructure["turnItems"] = [];
 const EMPTY_RUNS: ThreadStructure["runs"] = [];
 const EMPTY_AUTO_UPDATE_ENVIRONMENTS: ReadonlyArray<EnvironmentPresentation> = [];
 const EMPTY_COMPOSER_BANNER_ITEMS: ReadonlyArray<ComposerBannerStackItem> = [];
-
-const EMPTY_PENDING_FILE_SURFACE_IDS: ReadonlySet<string> = new Set();
 
 type ChatViewProps =
   | {
@@ -1543,33 +1543,11 @@ export default function ChatView(props: ChatViewProps) {
   const activeProjectKey = activeProject
     ? `${activeProject.environmentId}:${activeProject.workspaceRoot}`
     : null;
-  const [pendingFileSurfaceIdsByProject, setPendingFileSurfaceIdsByProject] = useState<
-    ReadonlyMap<string, ReadonlySet<string>>
-  >(() => new Map());
-  const pendingFileSurfaceIds = activeProjectKey
-    ? (pendingFileSurfaceIdsByProject.get(activeProjectKey) ?? EMPTY_PENDING_FILE_SURFACE_IDS)
-    : EMPTY_PENDING_FILE_SURFACE_IDS;
-  const handleFilePendingChange = (relativePath: string, pending: boolean) => {
-    if (!activeProjectKey) return;
-    setPendingFileSurfaceIdsByProject((currentByProject) => {
-      const current = currentByProject.get(activeProjectKey) ?? EMPTY_PENDING_FILE_SURFACE_IDS;
-      const surfaceId = `file:${relativePath}`;
-      if (current.has(surfaceId) === pending) return currentByProject;
-      const next = new Set(current);
-      if (pending) next.add(surfaceId);
-      else next.delete(surfaceId);
-      const nextByProject = new Map(currentByProject);
-      if (next.size === 0) nextByProject.delete(activeProjectKey);
-      else nextByProject.set(activeProjectKey, next);
-      return nextByProject;
-    });
-  };
-  const handleFilePendingChangeStable = useStableCallback(handleFilePendingChange);
-
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- drops file surfaces from the right panel store once bootstrap shows the thread has no workspace
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- drops files from the stores once bootstrap shows the thread has no workspace
   useEffect(() => {
     if (!activeThreadRef || !activeEnvironmentBootstrapComplete) return;
     useRightPanelStore.getState().reconcileFileSurfaces(activeThreadRef, activeProject !== null);
+    if (activeProject === null) removeThreadFiles(scopedThreadKey(activeThreadRef), "attachments");
   }, [activeEnvironmentBootstrapComplete, activeProject, activeThreadRef]);
 
   const activeEnvironment =
@@ -1958,10 +1936,7 @@ export default function ChatView(props: ChatViewProps) {
   };
   const downloadFileAttachmentStable = useStableCallback(downloadFileAttachment);
   const openFileAttachment = (attachment: ChatFileAttachment) => {
-    if (activeThreadRef) {
-      useRightPanelStore.getState().openAttachment(activeThreadRef, attachment);
-      return;
-    }
+    if (activeThreadRef) openMainFile(activeThreadRef, attachment.name, { attachment });
   };
   const openFileAttachmentStable = useStableCallback(openFileAttachment);
   const { timelineAttachmentUrlById } = useAttachmentPreviewHandoff({
@@ -2885,8 +2860,10 @@ export default function ChatView(props: ChatViewProps) {
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- The scroll-to-bottom button changes the overlay's height without resizing the observed node first.
     showScrollToBottom,
   ]);
+  const mainFile = !embedded && pane?.file?.owner === activeThreadKey ? pane.file : undefined;
   const readActiveThreadReferenceCopyTarget = useActiveCopyReferenceReader({
     panelRef: embedded ? null : activeThreadRef,
+    shownFile: mainFile,
     workspaceRoot: gitCwd ?? activeProjectCwd ?? null,
     thread:
       activeThreadRef === null || !isServerThread
@@ -2915,15 +2892,12 @@ export default function ChatView(props: ChatViewProps) {
     addPullRequestsSurfaceStable,
     addSubagentsSurfaceStable,
     closePreviewPanelStable,
-    copyRightPanelFilePathStable,
     createBrowserSurface,
     createBrowserSurfaceStable,
     duplicateBrowserSurfaceStable,
-    keepFileSurfaceStable,
     moveRightPanelSurfacesStable,
     onOpenToolDiffStable,
     openChangesFromThreadPanelStable,
-    openFileSurfaceStable,
     openWorkflowRunSurfaceStable,
     selectPanelIconStable,
     toggleRightPanelMaximizedStable,
@@ -2950,8 +2924,6 @@ export default function ChatView(props: ChatViewProps) {
     rightPanelMaximized,
     supportsPullRequests,
     subagentsSurfaceAvailable,
-    gitCwd,
-    activeProjectCwd,
     onDiffPanelOpen,
   });
   const pullRequestSurfaceAvailable = supportsPullRequests && pullRequestPanelTarget !== null;
@@ -3327,7 +3299,7 @@ export default function ChatView(props: ChatViewProps) {
   const mainTerminal =
     !embedded && pane?.terminal?.owner === activeThreadKey ? pane.terminal : undefined;
   const createMainTerminal = (placement: "tab" | "right" | "down") => {
-    if (!pane || !canOperateTerminal) return;
+    if (!pane || pane.filesOnly || !canOperateTerminal) return;
     const id = allocateTerminalId();
     pane.placeTerminal(id, getTerminalLabel(id, messages), placement);
   };
@@ -3776,9 +3748,21 @@ export default function ChatView(props: ChatViewProps) {
     supportsAttachmentUploads &&
     !isProviderSubagent &&
     activeThreadRef !== null;
+  const showComposer = async () => {
+    if (composerRef.current || !pane) return composerRef.current;
+    pane.select(pane.ownerKey);
+    for (let frame = 0; frame < 60 && !composerRef.current; frame++)
+      await new Promise((resolve) => view.requestAnimationFrame(resolve));
+    return composerRef.current;
+  };
+  const showComposerStable = useStableCallback(showComposer);
+  const onQuoteFile = useStableCallback(() => {
+    if (pane && !pane.chatVisible) pane.select(pane.ownerKey);
+  });
   const onAttachPreviewFile = useStableCallback(async (readFile: () => Promise<File>) => {
-    const draftKey = composerRef.current?.getAttachmentTargetKey();
-    if (!canAttachPreviewFile || draftKey === undefined) return;
+    if (!canAttachPreviewFile) return;
+    const draftKey = (await showComposer())?.getAttachmentTargetKey();
+    if (draftKey === undefined) return;
     // Claims the clicked draft so it cannot be sent or stashed while the file is read.
     pendingDraftWork.begin(draftKey);
     const attach = async () => {
@@ -4077,14 +4061,10 @@ export default function ChatView(props: ChatViewProps) {
       }}
       issuesSupported={serverConfig?.environment.capabilities.issues === true}
       files={{
-        projectId: activeProject?.id,
         projectName: activeProject?.title ?? null,
         workspaceRoot: activeWorkspaceRoot,
-        availableEditors,
-        pendingSurfaceIds: pendingFileSurfaceIds,
-        onOpenFile: openFileSurfaceStable,
-        onAttachFile: canAttachPreviewFile ? onAttachPreviewFile : undefined,
-        onPendingChange: handleFilePendingChangeStable,
+        shownFile: mainFile,
+        showComposer: showComposerStable,
       }}
     />
   ) : null;
@@ -4204,7 +4184,13 @@ export default function ChatView(props: ChatViewProps) {
               isServerThread={isServerThread}
               activeThreadTitle={activeThread.title}
               tabThread={
-                (!backgroundThread || inactivePane) && !poppedOut && tabSource ? activeThread : null
+                (
+                  poppedOut || !tabSource
+                    ? pane && (pane.split || pane.keys.length > 1 || pane.file)
+                    : !backgroundThread || inactivePane
+                )
+                  ? activeThread
+                  : null
               }
               draftSource={draftSource}
               newTabMenu={
@@ -4271,6 +4257,23 @@ export default function ChatView(props: ChatViewProps) {
                 onSendAnnotation={sendPreviewAnnotationStable}
               />
             </Suspense>
+          ) : mainFile && activeThreadRef ? (
+            <MainFileView
+              file={mainFile}
+              environmentId={activeThread.environmentId}
+              threadRef={activeThreadRef}
+              projectId={activeProject?.id}
+              projectName={activeProject?.title ?? null}
+              workspaceRoot={activeWorkspaceRoot}
+              composerDraftTarget={composerDraftTarget}
+              keybindings={keybindings}
+              availableEditors={availableEditors}
+              openInShortcutEnabled={!inactivePane}
+              workspaceMutationId={workspaceMutationId}
+              onAttachFile={canAttachPreviewFile ? onAttachPreviewFile : undefined}
+              onQuote={onQuoteFile}
+              showComposer={showComposerStable}
+            />
           ) : mainTerminal && activeThreadRef ? (
             <PersistentThreadTerminalPanel
               key={mainTerminal.key}
@@ -4866,13 +4869,7 @@ export default function ChatView(props: ChatViewProps) {
                     keybindings={keybindings}
                     availableEditors={availableEditors}
                     showOpenInPicker={showOpenInPicker}
-                    openInShortcutEnabled={
-                      !(
-                        rightPanelOpen &&
-                        renderedRightPanelSurface?.kind === "file" &&
-                        renderedRightPanelSurface.attachment === undefined
-                      )
-                    }
+                    openInShortcutEnabled={!inactivePane}
                     gitCwd={gitCwd}
                     workspaceMutationId={workspaceRevision.revision}
                     isGitRepo={isGitRepo}
@@ -4983,13 +4980,11 @@ export default function ChatView(props: ChatViewProps) {
           selectionScope={activeThreadKey}
           environmentId={activeThreadRef.environmentId}
           activeSurfaceId={renderedRightPanelSurface?.id ?? null}
-          pendingSurfaceIds={pendingFileSurfaceIds}
           previewSessions={activePreviewState.sessions}
           desktopByTabId={activePreviewState.desktopByTabId}
           previewRuntimeTabId={resolvePreviewRuntimeTabId}
           terminalLabelsById={activeTerminalLabelsById}
           onActivate={activateRightPanelSurfaceStable}
-          onKeepFile={keepFileSurfaceStable}
           onCloseSurface={closeRightPanelSurfaceStable}
           onCloseSelectedSurfaces={closeSelectedRightPanelSurfaces}
           onOpenInMainView={openSurfaceInMainView}
@@ -5001,8 +4996,9 @@ export default function ChatView(props: ChatViewProps) {
           onCloseSurfacesToRight={closeRightPanelSurfacesToRightStable}
           onCloseAllSurfaces={closeAllRightPanelSurfacesStable}
           onMoveSurfaces={moveRightPanelSurfacesStable}
-          onCopyFilePath={copyRightPanelFilePathStable}
-          onOpenBrowserInMainView={!embedded && canOperatePreview ? pane?.placeBrowser : undefined}
+          onOpenBrowserInMainView={
+            !embedded && canOperatePreview && !pane?.filesOnly ? pane?.placeBrowser : undefined
+          }
           onAddBrowser={() => createBrowserSurface()}
           onAddBrowserInProfile={createBrowserSurfaceStable}
           onDuplicateBrowser={duplicateBrowserSurfaceStable}

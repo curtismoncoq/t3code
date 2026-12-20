@@ -156,7 +156,6 @@ const SORT_OPTIONS = [
 ] as const satisfies ReadonlyArray<Unresolved<PullRequestFilterOption<IssueListSort>>>;
 
 const PAGE_SIZE = 50;
-const EMPTY_SET: ReadonlySet<string> = new Set();
 const EMPTY_RECORD = {} as const;
 const EMPTY_MAP = new Map<string, string>();
 
@@ -875,7 +874,6 @@ export function IssuesPage() {
             surfaces={presence.value?.surfaces ?? []}
             environmentId={panelEnvironmentId}
             activeSurfaceId={renderedSurface.id}
-            pendingSurfaceIds={EMPTY_SET}
             previewSessions={EMPTY_RECORD}
             desktopByTabId={EMPTY_RECORD}
             terminalLabelsById={EMPTY_MAP}
@@ -905,7 +903,6 @@ export function IssuesPage() {
             onMoveSurfaces={(surfaceIds, targetId) =>
               useRightPanelStore.getState().moveSurfaces(rightPanelRef, surfaceIds, targetId)
             }
-            onCopyFilePath={() => undefined}
             onAddBrowser={() => undefined}
             onAddBrowserInProfile={() => undefined}
             onAddTerminal={() => undefined}

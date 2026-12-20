@@ -2099,6 +2099,7 @@ export default function ThreadTerminalDrawer({
 
   const moveButton =
     pane?.ownerKey === scopedThreadKey(threadRef) &&
+    !pane.filesOnly &&
     mode !== "main" &&
     visible &&
     canOperateTerminal ? (

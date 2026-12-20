@@ -1,4 +1,5 @@
 import { RegistryContext } from "@effect/atom-react";
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { EnvironmentId, ThreadId, type ProjectSearchEntriesResult } from "@t3tools/contracts";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -42,7 +43,7 @@ vi.mock(import("../../state/projects"), async (original) => {
 });
 
 import { render } from "../../../test/render";
-import { useRightPanelStore } from "../../rightPanelStore";
+import { useMainFiles } from "../../mainFileTabs";
 import { ProjectFilePicker } from "./ProjectFilePicker";
 
 function searchAtom(query: string) {
@@ -81,9 +82,7 @@ describe("useProjectFilePickerQuery", () => {
       </RegistryContext.Provider>,
       { router: false },
     );
-    using openFile = vi
-      .spyOn(useRightPanelStore.getState(), "openFile")
-      .mockImplementation(() => {});
+    useMainFiles.setState({ tabs: {} });
 
     await vi.waitFor(() => expect(searches.requested).toContain(""));
     registry.set(initial, fileResults("src/alpha.ts", "src/beta.ts", "src/gamma.ts"));
@@ -109,7 +108,9 @@ describe("useProjectFilePickerQuery", () => {
       .toHaveAttribute("data-active", "true");
 
     await userEvent.keyboard("{Enter}");
-    expect(openFile).toHaveBeenCalledWith(activeThreadRef, "src/delta.ts");
+    expect(Object.values(useMainFiles.getState().tabs)).toMatchObject([
+      { owner: scopedThreadKey(activeThreadRef), path: "src/delta.ts" },
+    ]);
     expect(setOpen).toHaveBeenCalledWith(false);
   });
 });

@@ -445,12 +445,13 @@ export const ChatHeader = memo(function ChatHeader({
           </>
         ) : null}
         <WorkspaceBreadcrumbItem current={!tabThread} className="min-w-10 flex-1">
-          {tabThread && onNewThreadInProject ? (
+          {tabThread ? (
             <ThreadTabs
               titleButtonRef={titleButtonRef}
               closeMainTabRef={closeMainTabRef}
               onRenameActive={startRename}
               onRename={commitRename}
+              draft={!isServerThread}
               draftSource={draftSource ?? null}
               thread={tabThread}
               onEmpty={onNewThreadInProject}

@@ -1,6 +1,5 @@
 import { useGT } from "gt-react";
 import type {
-  EditorId,
   EnvironmentId,
   IssueTrackerKind,
   PreviewAnnotationPayload,
@@ -19,9 +18,10 @@ import { ThreadSubagentsPanel } from "./ThreadSubagentsPanel";
 import type { ComposerImageAttachment, DraftId } from "../../composerDraftStore";
 import type { ShortcutMatchContext } from "../../keybindings";
 import { trackRequiredChunkLoad } from "../../lib/chunkReloadGuard";
+import type { MainFile } from "../../mainFileTabs";
+import type { ShowComposer } from "../files/FileBrowserPanel";
 import type { SideChatParentPanel } from "../../lib/sideChatPane";
 import {
-  type FileTabMode,
   type RightPanelIcon,
   type RightPanelSurface,
   useRightPanelStore,
@@ -48,7 +48,7 @@ const DiffPanel = lazy(() => import("../DiffPanel"));
 const DevicePanel = lazy(() =>
   import("../device/DevicePanel").then((module) => ({ default: module.DevicePanel })),
 );
-const FilePreviewPanel = lazy(() => import("../files/FilePreviewPanel"));
+const WorkspaceFilesPanel = lazy(() => import("../files/WorkspaceFilesPanel"));
 const PullRequestDetailPanel = lazy(() => trackRequiredChunkLoad(loadPullRequestDetailPanel));
 const IssueDetailPanel = lazy(() => trackRequiredChunkLoad(loadIssueDetailPanel));
 const ThreadPullRequestsPanel = lazy(() => trackRequiredChunkLoad(loadThreadPullRequestsPanel));
@@ -69,15 +69,11 @@ interface RightPanelPullRequestProps {
   readonly onBack: (() => void) | undefined;
 }
 
-interface RightPanelFileProps {
-  readonly onAttachFile?: ((readFile: () => Promise<File>) => Promise<void>) | undefined;
-  readonly projectId?: ProjectId | undefined;
+interface RightPanelFilesProps {
   readonly projectName: string | null;
   readonly workspaceRoot: string | undefined;
-  readonly availableEditors: ReadonlyArray<EditorId>;
-  readonly pendingSurfaceIds: ReadonlySet<string>;
-  readonly onOpenFile: (relativePath: string, tabMode?: FileTabMode) => void;
-  readonly onPendingChange: (relativePath: string, pending: boolean) => void;
+  readonly shownFile: MainFile | undefined;
+  readonly showComposer: ShowComposer;
 }
 
 export function RightPanelSurfaceContent(props: {
@@ -105,7 +101,7 @@ export function RightPanelSurfaceContent(props: {
   readonly terminal: RightPanelTerminalProps;
   readonly pullRequest: RightPanelPullRequestProps;
   readonly issuesSupported: boolean;
-  readonly files: RightPanelFileProps;
+  readonly files: RightPanelFilesProps;
   readonly sideChatParentPanel: SideChatParentPanel;
   readonly onBackToSubagents?: (() => void) | undefined;
   readonly onOpenInMainView?:
@@ -321,41 +317,19 @@ export function RightPanelSurfaceContent(props: {
           />
         </Suspense>
       );
-    case "files":
-    case "file": {
-      const files = props.files;
-      const attachment = surface.kind === "file" ? surface.attachment : undefined;
-      if (!attachment && (files.projectName === null || !files.workspaceRoot)) return null;
+    case "files": {
+      const { projectName, workspaceRoot, shownFile, showComposer } = props.files;
+      if (projectName === null || !workspaceRoot) return null;
       return (
         <Suspense fallback={null}>
-          <FilePreviewPanel
-            key={`${props.environmentId}:${
-              attachment ? `attachment:${attachment.id}` : files.workspaceRoot
-            }`}
+          <WorkspaceFilesPanel
             environmentId={props.environmentId}
-            cwd={files.workspaceRoot ?? ""}
-            projectName={files.projectName ?? ""}
-            projectId={files.projectId}
+            cwd={workspaceRoot}
+            projectName={projectName}
             threadRef={threadRef}
-            composerDraftTarget={props.composerDraftTarget}
-            keybindings={props.keybindings}
-            availableEditors={files.availableEditors}
-            openInShortcutEnabled={visible}
-            relativePath={surface.kind === "file" ? surface.relativePath : null}
-            {...(attachment ? { attachment } : {})}
-            revealLine={surface.kind === "file" ? (surface.revealLine ?? null) : null}
-            revealRequestId={surface.kind === "file" ? surface.revealRequestId : 0}
-            onOpenFile={files.onOpenFile}
-            onAttachFile={files.onAttachFile}
-            onNavigateFolder={(relativePath, folderTrail, keepSource) =>
-              useRightPanelStore
-                .getState()
-                .navigateFolder(threadRef, surface.id, relativePath, folderTrail, keepSource)
-            }
-            folderTrail={surface.folderTrail}
-            onPendingChange={files.onPendingChange}
-            selectedFilePending={surface.kind === "file" && files.pendingSurfaceIds.has(surface.id)}
+            shownFile={shownFile}
             workspaceMutationId={props.workspaceMutationId}
+            showComposer={showComposer}
           />
         </Suspense>
       );

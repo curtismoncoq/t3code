@@ -17,7 +17,6 @@ import { createWorkspaceFocusController, workspaceAreaProps } from "~/lib/worksp
 const state = vi.hoisted(() => ({
   file: null as ProjectReadFileResult | null,
   readError: null as ProjectReadFileError | null,
-  fileRefresh: vi.fn(),
   optimistic: null as ProjectReadFileResult | null,
   writeFile: vi.fn(),
   assetUrl: { _tag: "Loading" } as import("~/assets/assetUrls").AssetUrlState,
@@ -139,13 +138,8 @@ vi.mock(import("./OfficeFilePreview"), () => ({
 }));
 vi.mock(import("./FileBreadcrumbs"), () => ({ FileBreadcrumbs: () => <></> }));
 vi.mock(import("./FileBrowserPanel"), () => ({
-  default: ({ onRefreshSelectedFile }: { onRefreshSelectedFile?: () => void }) => (
+  default: () => (
     <div role="tree">
-      {onRefreshSelectedFile ? (
-        <button type="button" onClick={onRefreshSelectedFile}>
-          Refresh workspace files
-        </button>
-      ) : null}
       <button type="button" role="treeitem" data-item-path="src/">
         src
       </button>
@@ -170,7 +164,7 @@ vi.mock(import("./projectFilesQueryState"), async (original) => ({
     readError: state.readError,
     isNotFile: false,
     isFile: true,
-    refresh: state.fileRefresh,
+    refresh: () => {},
   }),
   getOptimisticProjectFileQueryData: () => state.optimistic,
   getUnsavedProjectFileQueryData: () => null,
@@ -187,18 +181,16 @@ vi.mock(import("./projectFilesQueryState"), async (original) => ({
 
 import { __resetClientSettingsPersistenceForTests } from "~/hooks/useSettings";
 import { useComposerDraftStore } from "~/composerDraftStore";
+import { RENDER_MARKDOWN_STORAGE_KEY } from "./filePreviewMode";
 import FilePreviewPanel from "./FilePreviewPanel";
 
 const environmentId = EnvironmentId.make("markdown-preview-test");
 const threadRef = { environmentId, threadId: ThreadId.make("thread") };
 function setup() {
-  const keys = ["t3code.fileExplorerOpen", "t3code.renderMarkdown"];
-  const previous = keys.map((key) => localStorage.getItem(key));
-  localStorage.setItem(keys[0]!, "false");
-  localStorage.setItem(keys[1]!, "true");
+  const previous = localStorage.getItem(RENDER_MARKDOWN_STORAGE_KEY);
+  localStorage.setItem(RENDER_MARKDOWN_STORAGE_KEY, "true");
   state.file = null;
   state.readError = null;
-  state.fileRefresh.mockReset();
   state.optimistic = null;
   state.assetUrl = { _tag: "Loading" };
   state.assetUrlForRevision = null;
@@ -210,11 +202,8 @@ function setup() {
   state.writeFile.mockReset().mockResolvedValue(AsyncResult.success(undefined));
   return {
     [Symbol.dispose]() {
-      for (const [index, key] of keys.entries()) {
-        const value = previous[index];
-        if (value == null) localStorage.removeItem(key);
-        else localStorage.setItem(key, value);
-      }
+      if (previous === null) localStorage.removeItem(RENDER_MARKDOWN_STORAGE_KEY);
+      else localStorage.setItem(RENDER_MARKDOWN_STORAGE_KEY, previous);
     },
   };
 }
@@ -238,6 +227,7 @@ function filePreview(
   workspaceMutationId: string | null = null,
   reveal: { line: number; requestId: number } | null = null,
   thread = threadRef,
+  refreshRevision = 0,
 ) {
   return (
     <FilePreviewPanel
@@ -253,11 +243,16 @@ function filePreview(
       revealLine={reveal?.line ?? null}
       revealRequestId={reveal?.requestId ?? 0}
       onOpenFile={vi.fn()}
+      onFocusFile={vi.fn()}
       onNavigateFolder={vi.fn()}
       folderTrail={undefined}
       onPendingChange={vi.fn()}
       selectedFilePending={false}
       workspaceMutationId={workspaceMutationId}
+      refreshRevision={refreshRevision}
+      onRefresh={vi.fn()}
+      onQuote={vi.fn()}
+      showComposer={async () => null}
     />
   );
 }
@@ -733,7 +728,6 @@ describe("workspace document previews", () => {
 describe("workspace image previews", () => {
   it("keeps an unchanged image loaded across commands and reloads it on refresh", async () => {
     using _settings = setup();
-    localStorage.setItem("t3code.fileExplorerOpen", "true");
     state.assetUrl = {
       _tag: "Success",
       url: "/favicon-16x16.png",
@@ -748,7 +742,7 @@ describe("workspace image previews", () => {
     await screen.rerender(filePreview("diagram.png", "mutation-2"));
     expect(image(), "an unchanged image was remounted").toBe(loaded);
 
-    await userEvent.click(screen.getByRole("button", { name: "Refresh workspace files" }));
+    await screen.rerender(filePreview("diagram.png", "mutation-2", null, threadRef, 1));
     await vi.waitFor(() => expect(image()).not.toBe(loaded));
   });
 });
@@ -787,7 +781,6 @@ describe("workspace browser preview refresh", () => {
   ])("$label", async ({ relativePath, workspaceMutationId, withFileRevision }) => {
     using _settings = setup();
     using _native = vi.spyOn(navigator, "pdfViewerEnabled", "get").mockReturnValue(true);
-    localStorage.setItem("t3code.fileExplorerOpen", "true");
     const isPdf = relativePath.endsWith(".pdf");
     const mediaType = isPdf ? "application/pdf" : "text/html";
     const v1Url = `data:${mediaType},v1`;
@@ -817,12 +810,10 @@ describe("workspace browser preview refresh", () => {
       screen.container.querySelector('iframe:not([aria-hidden="true"])')?.getAttribute("src");
     await vi.waitFor(() => expect(shownIframeSrc()?.startsWith(v1Url)).toBe(true));
 
-    await userEvent.click(screen.getByRole("button", { name: "Refresh workspace files" }));
+    await screen.rerender(filePreview(relativePath, workspaceMutationId, null, threadRef, 1));
 
     await vi.waitFor(() => expect(shownIframeSrc()?.startsWith(v2Url)).toBe(true));
     expect(seenRevisions.at(-1)).not.toBe(workspaceMutationId);
-    if (isPdf) expect(state.fileRefresh).not.toHaveBeenCalled();
-    else expect(state.fileRefresh).toHaveBeenCalledOnce();
   });
 });
 

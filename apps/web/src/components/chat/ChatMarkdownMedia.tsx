@@ -22,7 +22,7 @@ import {
 import type { MessageResolver } from "../../i18n/messages";
 import { cn } from "../../lib/utils";
 import { DRIVE_COLON } from "../../markdown-clipboard";
-import { useRightPanelStore } from "../../rightPanelStore";
+import { openMainFile } from "../../mainFileTabs";
 import { cancelDetachedImage } from "../media/cancelDetachedImage";
 import { MediaActions, type MediaActionSource } from "../media/MediaActions";
 import { MediaVideoPlayer } from "../media/MediaVideoPlayer";
@@ -436,9 +436,7 @@ export function assetMediaActionsSource(input: {
     (resource._tag === "media-file" || resource._tag === "workspace-file")
       ? {
           onOpenFile: () =>
-            useRightPanelStore
-              .getState()
-              .openFile({ environmentId, threadId: resource.threadId }, relativePath),
+            openMainFile({ environmentId, threadId: resource.threadId }, relativePath),
         }
       : {}),
   };

@@ -114,6 +114,27 @@ export function FileSurfaceAction(props: {
   );
 }
 
+/** Stands in for a workspace's files on a connection that may not read them. */
+export function FileAccessNotice(props: {
+  readonly isPending: boolean;
+  readonly error: string | null;
+}) {
+  const gt = useGT();
+  if (props.isPending) {
+    return (
+      <div className="flex min-h-0 flex-1 items-center justify-center gap-2 text-sm text-muted-foreground">
+        <Spinner className="size-4" />
+        <T>Checking file access...</T>
+      </div>
+    );
+  }
+  return (
+    <div className="p-4 text-sm text-muted-foreground">
+      {props.error ?? gt`This connection cannot read host files.`}
+    </div>
+  );
+}
+
 export function FileSurfaceNotice(props: { readonly children: ReactNode }) {
   return (
     <div

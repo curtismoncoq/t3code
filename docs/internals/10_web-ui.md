@@ -64,7 +64,8 @@ drafts and pending sends, and there is nothing to keep in sync between windows. 
 shows a placeholder for a popped-out thread, so a thread has one editor, one terminal view and one
 panel.
 
-A pop-out shows one thread's whole workspace: header, thread details, terminal and right panel.
+A pop-out shows one thread's whole workspace: header, thread details, file tabs, terminal and
+right panel.
 `ChatView` has three cases. The main window's chat follows the route and takes app-wide actions. A
 pop-out's chat is pinned to its thread and draws the same workspace. A side chat leaves its panels
 to its parent. A pop-out's panel leaves out the tabs that hold another conversation; they stay

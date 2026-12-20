@@ -1,9 +1,9 @@
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { openDiffFilePrimaryAction, resolveDiffPathForWorkspace } from "./diffFileActions";
-import { selectThreadRightPanelState, useRightPanelStore } from "./rightPanelStore";
+import { useMainFiles } from "./mainFileTabs";
 
 const THREAD_REF = scopeThreadRef(
   EnvironmentId.make("environment-local"),
@@ -12,7 +12,11 @@ const THREAD_REF = scopeThreadRef(
 
 describe("openDiffFilePrimaryAction", () => {
   beforeEach(() => {
-    useRightPanelStore.setState({ byThreadKey: {}, threadPanelVisibilityByThreadKey: {} });
+    useMainFiles.setState({ tabs: {} });
+    vi.stubGlobal("window", { document: {}, matchMedia: () => ({ matches: false }) });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it("opens repository-relative diff files from a nested project", () => {
@@ -26,12 +30,9 @@ describe("openDiffFilePrimaryAction", () => {
       openInEditor,
     });
 
-    expect(
-      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, THREAD_REF),
-    ).toMatchObject({
-      isOpen: true,
-      activeSurfaceId: "file:Dockerfile",
-    });
+    expect(Object.values(useMainFiles.getState().tabs)).toEqual([
+      expect.objectContaining({ owner: scopedThreadKey(THREAD_REF), path: "Dockerfile" }),
+    ]);
     expect(openInEditor).not.toHaveBeenCalled();
   });
 
@@ -104,9 +105,7 @@ describe("openDiffFilePrimaryAction", () => {
         openInEditor,
       });
 
-      expect(
-        selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, THREAD_REF),
-      ).toMatchObject({ isOpen: false });
+      expect(useMainFiles.getState().tabs).toEqual({});
       expect(openInEditor).not.toHaveBeenCalled();
     },
   );

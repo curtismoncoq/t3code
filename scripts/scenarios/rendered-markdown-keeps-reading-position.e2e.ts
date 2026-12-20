@@ -19,10 +19,8 @@ test(
       "long.md": sections("Long"),
       "other.md": sections("Other"),
     });
-    const message =
-      'See :codex-file-citation{path="long.md"} and :codex-file-citation{path="other.md"}';
-    const first = await t3.thread({ project, title: "First reading", messages: [message] });
-    await t3.thread({ project, title: "Second reading", messages: [message] });
+    const first = await t3.thread({ project, title: "First reading", messages: ["Start"] });
+    await t3.thread({ project, title: "Second reading", messages: ["Start"] });
 
     /** The first heading at or below the top of the rendered Markdown scroller. */
     const reading = () =>
@@ -45,12 +43,14 @@ test(
         return null;
       }, pixels);
     const openFile = async (name: string) => {
-      await screen.getByRole("link", new RegExp(`^${name.replace(".", "\\.")}`)).tap();
+      await browser.keyboard.press("ControlOrMeta+p");
+      await screen.getByPlaceholder("Search files…").fill(name);
+      await screen.getByRole("option", name, { exact: false }).tap();
     };
-    const expandMessage = () => screen.getByRole("button", /^Agent See/).tap();
+    const showFileTab = (name: string) => screen.getByRole("button", name, { exact: true }).tap();
 
     await t3.open(first);
-    await expandMessage();
+    await screen.getByRole("textbox", "Message First reading").waitFor();
     await openFile("long.md");
     await screen.getByRole("button", "Show rendered markdown").tap();
     await expect.poll(reading).toBe("Long section 0");
@@ -63,14 +63,14 @@ test(
     await scrollBy(1600);
     await expect.poll(reading).toMatch(/^Other section [1-9]/);
 
-    await openFile("long.md");
+    await showFileTab("long.md");
     await app.screenshot("first-thread-long-reopened");
     await expect.poll(reading).toBe(firstLong);
 
     // Switch in the app: opening a thread by link reloads the page.
     const switchTo = (title: string) => screen.getByRole("button", title, { exact: false }).tap();
     await switchTo("Second reading");
-    await expandMessage();
+    await screen.getByRole("textbox", "Message Second reading").waitFor();
     await openFile("long.md");
     await expect.poll(reading).toBe("Long section 0");
     await scrollBy(5000);
@@ -78,10 +78,12 @@ test(
     const secondLong = await reading();
 
     await switchTo("First reading");
+    await showFileTab("long.md");
     await app.screenshot("first-thread-after-switch");
     await expect.poll(reading).toBe(firstLong);
 
     await switchTo("Second reading");
+    await showFileTab("long.md");
     await app.screenshot("second-thread-after-switch");
     await expect.poll(reading).toBe(secondLong);
   },

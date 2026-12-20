@@ -69,7 +69,7 @@ test(
       };
     }, CITED);
 
-    const activeTab = browser.locator('[data-active-tab="true"]');
+    const activeTab = browser.locator('[data-thread-tab][aria-current="page"]');
     await t3.open(thread);
     await screen.getByRole("button", /^Agent See/).tap();
     await screen.getByRole("link", /^cited-note\.txt/).tap();
@@ -137,7 +137,8 @@ test(
     await app.screenshot("active-file-after-citation-search");
     const activeFile = await browser.evaluate(
       () =>
-        document.querySelector('[data-active-tab="true"] button:last-of-type')?.textContent ?? null,
+        document.querySelector('[data-thread-tab][aria-current="page"]')?.textContent?.trim() ??
+        null,
     );
     expect(activeFile).toBe(PICKED);
   },
