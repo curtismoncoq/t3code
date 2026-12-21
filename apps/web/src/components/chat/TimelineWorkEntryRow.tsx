@@ -62,7 +62,11 @@ import { orchestrationEnvironment } from "../../state/orchestration";
 import { useLinkedEnvironments } from "../../state/peerLinks";
 import { useEnvironmentQuerySelector } from "../../state/query";
 import { useTurnItemDetail } from "../../state/queries";
-import { workEntryDisplayLabel, workEntryReadOutput } from "./MessagesTimeline.logic";
+import {
+  liveWorkEntryLabel,
+  workEntryDisplayLabel,
+  workEntryReadOutput,
+} from "./MessagesTimeline.logic";
 import { cn } from "~/lib/utils";
 import type { MessageResolver } from "~/i18n/messages";
 import { formatUpcomingTimestamp } from "../../timestampFormat";
@@ -95,7 +99,7 @@ const NO_TARGET_ENVIRONMENT = Atom.make(null);
 const readThreadTitles = (result: AsyncResult.AsyncResult<Record<ThreadId, string>, unknown>) =>
   AsyncResult.getOrElse(result, () => null);
 
-export function useThreadReadTarget(
+function useThreadReadTarget(
   entry: TimelineWorkEntry,
   sourceEnvironmentId: EnvironmentId,
   canNavigate: boolean,
@@ -163,7 +167,7 @@ function threadReadStatus(
   return null;
 }
 
-export function threadReadLabel(
+function threadReadLabel(
   label: string,
   entry: TimelineWorkEntry,
   target: ReturnType<typeof useThreadReadTarget>,
@@ -190,7 +194,7 @@ export function threadReadLabel(
   };
 }
 
-export function ThreadReadLabel({
+function ThreadReadLabel({
   label,
   linked,
 }: {
@@ -323,7 +327,7 @@ function ReasoningTraceEntry({
   );
 }
 
-export function ReasoningTraceContent({ entries }: { entries: ReadonlyArray<TimelineWorkEntry> }) {
+function ReasoningTraceContent({ entries }: { entries: ReadonlyArray<TimelineWorkEntry> }) {
   const { isWorking, latestRunId } = use(TimelineRowActivityCtx);
   const isStreaming = (entry: TimelineWorkEntry) =>
     isWorking && entry.runId === latestRunId && entry.toolLifecycleStatus === "inProgress";
@@ -444,7 +448,17 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
       ? workEntry.toolLifecycleStatus === "inProgress"
         ? gt`Thinking`
         : gt`Thought`
-      : questionHeading || (displayLabel ?? workEntryDisplayLabel(workEntry, workspaceRoot, m));
+      : questionHeading ||
+        (displayLabel ??
+          (groupView && workEntry.command
+            ? liveWorkEntryLabel(
+                workEntry,
+                workspaceRoot,
+                workEntry.toolLifecycleStatus === "inProgress",
+                m,
+                ctx.windowsHost,
+              )
+            : workEntryDisplayLabel(workEntry, workspaceRoot, m)));
   const item = workEntry.projectedItem?.item;
   const labelOnly = item !== undefined && inspectorRepeatsLabel(item, previewText);
   // An opened edit row wraps a cut-off file name, since its panel no longer repeats the path.
@@ -526,7 +540,17 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
           />
         }
       >
-        {!warning ? (
+        {!warning && groupView ? (
+          <button
+            type="button"
+            className="ms-7 text-xs text-destructive hover:underline"
+            aria-expanded={expanded}
+            onClick={toggleExpanded}
+          >
+            {expanded ? gt`Hide error` : gt`Show error`}
+          </button>
+        ) : null}
+        {!warning && (!groupView || expanded) ? (
           <p className="ms-7.5 whitespace-pre-wrap break-words py-1 text-sm leading-relaxed text-foreground/80">
             {item.failure.message}
           </p>
@@ -671,13 +695,15 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
             ? "text-icon-muted"
             : iconConfig.className,
   );
-  const headingClass = showWarningIndicator
-    ? "font-medium text-warning"
-    : showDestructiveRowStyle
-      ? "font-medium text-destructive"
-      : workLogEntryIsToolLike(workEntry)
-        ? "text-secondary-label"
-        : "text-foreground/80";
+  const headingClass = isReasoning
+    ? "italic text-muted-foreground"
+    : showWarningIndicator
+      ? "font-medium text-warning"
+      : showDestructiveRowStyle
+        ? "font-medium text-destructive"
+        : workLogEntryIsToolLike(workEntry)
+          ? "text-secondary-label"
+          : "text-foreground/80";
   const threadLabel = isReasoning ? null : threadReadLabel(previewText, workEntry, threadTarget, m);
   const accessiblePreview = [threadLabel?.text ?? previewText, answerPreview]
     .filter(Boolean)
@@ -752,18 +778,24 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
                 headingClass,
               )}
             >
-              {isReasoning && !expanded ? (
-                <ChatMarkdown
-                  inline
-                  text={sliceThoughtPreviewSource(workEntry.detail ?? previewText)}
-                  cwd={ctx.markdownCwd}
-                  parseRawHtml={false}
-                  extensions={
-                    workEntry.toolLifecycleStatus === "inProgress"
-                      ? thoughtPreviewMarkdown(gt`Thinking`)
-                      : thoughtPreviewMarkdown(gt`Thought`)
-                  }
-                />
+              {isReasoning && !expanded && workEntry.detail?.trim() ? (
+                <>
+                  <span className="font-medium not-italic">
+                    {workEntry.toolLifecycleStatus === "inProgress" ? gt`Thinking` : gt`Thought`}
+                  </span>
+                  {" · "}
+                  <ChatMarkdown
+                    inline
+                    text={sliceThoughtPreviewSource(workEntry.detail ?? previewText)}
+                    cwd={ctx.markdownCwd}
+                    parseRawHtml={false}
+                    extensions={
+                      workEntry.toolLifecycleStatus === "inProgress"
+                        ? thoughtPreviewMarkdown(gt`Thinking`)
+                        : thoughtPreviewMarkdown(gt`Thought`)
+                    }
+                  />
+                </>
               ) : threadLabel ? (
                 <ThreadReadLabel label={threadLabel} linked={ctx.threadRef !== null} />
               ) : (
@@ -786,6 +818,19 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
       }
       trailing={
         <>
+          {showFailedIndicator && canExpandProjectedItem ? (
+            <button
+              type="button"
+              className="shrink-0 cursor-pointer text-xs text-destructive hover:underline"
+              aria-expanded={expanded}
+              onClick={(event) => {
+                event.stopPropagation();
+                toggleExpanded();
+              }}
+            >
+              {expanded ? gt`Hide error` : gt`Show error`}
+            </button>
+          ) : null}
           {/* Notices skip the timestamp so hovering never moves Sign in. */}
           {item?.type !== "system_notice" ? (
             <TimelineRowTimestamp

@@ -11084,16 +11084,6 @@
   "3a02a2fef4bc8115": "Atividade",
   "2e3883e61e916493": "imagem",
   "ba2e438fdf4bed98": "Chamadas de ferramenta",
-  "63765670d612e2c0": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " agente ativo"],
-        "other": [["count"], " agentes ativos"]
-      }
-    ]
-  ],
   "f4863adc6ba72b82": "Script de configuração",
   "573cc24c455d486e": [
     "A configuração em segundo plano ainda está em execução: ",
@@ -23508,5 +23498,25 @@
   "f959b1a40607ecd4": "Carregando execuções de workflow…",
   "cb9501439d2adeae": "Não foi possível carregar as execuções de workflow desta conversa.",
   "5406d36a72bf2ab7": "Esta conversa ainda não tem execuções de workflow.",
-  "1e3d896af54f0014": "página nova"
+  "1e3d896af54f0014": "página nova",
+  "85feedaeb0e70d6c": "Carregar trabalho anterior",
+  "8d87824265c42352": "Erros",
+  "c6a6df48c5d19765": "Chamada ao modelo",
+  "d214ea6f26024cf5": "Transferência",
+  "ec4c9ce6e399afeb": "Pesquisar etapas",
+  "e04f13145dc71ca0": "Etapas",
+  "ca29fa28e8cf4356": "Mais lenta",
+  "f52228d926fa3fa8": "Nenhuma etapa correspondente",
+  "b2f99c55403eaba5": "Ocultar erro",
+  "3b1473f708e877d8": "Mostrar erro",
+  "4101f92b3ad7578c": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " etapa"],
+        "other": [["count"], " etapas"]
+      }
+    ]
+  ]
 }

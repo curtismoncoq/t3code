@@ -11183,16 +11183,6 @@
   "3a02a2fef4bc8115": "Aktivität",
   "2e3883e61e916493": "Bild",
   "ba2e438fdf4bed98": "Tool-Aufrufe",
-  "63765670d612e2c0": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " aktiver Agent"],
-        "other": [["count"], " aktive Agenten"]
-      }
-    ]
-  ],
   "f4863adc6ba72b82": "Setup-Skript",
   "573cc24c455d486e": [
     "Die Einrichtung im Hintergrund läuft noch: ",
@@ -23570,5 +23560,25 @@
   "f959b1a40607ecd4": "Workflow-Ausführungen werden geladen…",
   "cb9501439d2adeae": "Die Workflow-Ausführungen dieses Threads konnten nicht geladen werden.",
   "5406d36a72bf2ab7": "Dieser Thread hat noch keine Workflow-Ausführungen.",
-  "1e3d896af54f0014": "neue Seite"
+  "1e3d896af54f0014": "neue Seite",
+  "85feedaeb0e70d6c": "Frühere Arbeit laden",
+  "8d87824265c42352": "Fehler",
+  "c6a6df48c5d19765": "Modellaufruf",
+  "d214ea6f26024cf5": "Übergabe",
+  "ec4c9ce6e399afeb": "Schritte durchsuchen",
+  "e04f13145dc71ca0": "Schritte",
+  "ca29fa28e8cf4356": "Am langsamsten",
+  "f52228d926fa3fa8": "Keine passenden Schritte",
+  "b2f99c55403eaba5": "Fehler ausblenden",
+  "3b1473f708e877d8": "Fehler anzeigen",
+  "4101f92b3ad7578c": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Schritt"],
+        "other": [["count"], " Schritte"]
+      }
+    ]
+  ]
 }

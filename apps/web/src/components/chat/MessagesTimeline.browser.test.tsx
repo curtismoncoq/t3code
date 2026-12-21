@@ -437,6 +437,7 @@ describe("MessagesTimeline work rows", () => {
           <MessagesTimeline {...props} timelineEntries={entries} />
         </RegistryContext>,
       );
+      await screen.getByRole("button", { name: /^1 step/ }).click();
       await expect
         .element(screen.getByRole("link", { name: "Recorded title" }))
         .toHaveAttribute("href", href);
@@ -719,24 +720,14 @@ describe("MessagesTimeline work rows", () => {
       />
     );
     await using screen = await renderElement(timeline(parent));
-    const work = screen.getByRole("button", { name: /Working/ });
-    await vi.waitFor(() => expect(screen.buttons("Open Subagent")).toHaveLength(3));
-    await screen.getByRole("button", { name: "Show 1 more" }).click();
-    await vi.waitFor(() => expect(screen.buttons("Open Subagent")).toHaveLength(4));
-    await screen.getByRole("button", { name: "Show less" }).click();
-    await vi.waitFor(() => expect(screen.buttons("Open Subagent")).toHaveLength(3));
+    const work = screen.getByRole("button", { name: /4 steps/ });
+    await expect.element(work).toHaveAttribute("aria-expanded", "false");
     await work.click();
-    await expect.element(work).toHaveAttribute("aria-expanded", "false");
-    await vi.waitFor(() => {
-      expect(screen.text()).toContain("4 active agents");
-      expect(screen.buttons("Open Subagent")).toHaveLength(0);
-    });
-
+    await vi.waitFor(() => expect(screen.buttons("Open Subagent")).toHaveLength(4));
     await screen.rerender(timeline(fork));
-    await expect.element(work).toHaveAttribute("aria-expanded", "true");
-
-    await screen.rerender(timeline(parent));
     await expect.element(work).toHaveAttribute("aria-expanded", "false");
+    await screen.rerender(timeline(parent));
+    await expect.element(work).toHaveAttribute("aria-expanded", "true");
   });
 
   it("wraps fetched file reads and highlights more lines as they scroll into view", async () => {
@@ -779,7 +770,8 @@ describe("MessagesTimeline work rows", () => {
       { workspaceRoot: "/repo" },
     );
     screen.container.style.width = "390px";
-    const toggle = screen.button(/^Read .*worker\.ts/);
+    await click(screen.button(/^1 step/));
+    const toggle = await vi.waitFor(() => screen.button(/^Read .*worker\.ts/));
     await click(toggle);
     const output = await vi.waitFor(() => {
       const region = screen.container.querySelector<HTMLElement>('[aria-label="File contents"]');
@@ -849,7 +841,8 @@ describe("MessagesTimeline work rows", () => {
       }),
       { workspaceRoot: "/repo", markdownCwd: "/worktrees/feature" },
     );
-    const toggle = screen.button(/^Read .*missing\.txt/);
+    await click(screen.button(/^1 step/));
+    const toggle = await vi.waitFor(() => screen.button(/^Read .*missing\.txt/));
     await click(toggle);
     const details = document.getElementById(toggle.getAttribute("aria-controls") ?? "");
     await vi.waitFor(() => {
@@ -901,7 +894,8 @@ describe("MessagesTimeline work rows", () => {
         }),
         { workspaceRoot: "/repo" },
       );
-      const toggle = screen.button(/^Read /);
+      await click(screen.button(/^1 step/));
+      const toggle = await vi.waitFor(() => screen.button(/^Read /));
       await click(toggle);
       const details = document.getElementById(toggle.getAttribute("aria-controls") ?? "");
       const region = details?.querySelector('[aria-label="File contents"]');
@@ -1260,11 +1254,9 @@ describe("MessagesTimeline messages", () => {
       await vi.waitFor(() => expect(viewport.scrollHeight).toBeGreaterThan(3000));
       await act(() => viewport.dispatchEvent(new WheelEvent("wheel", { deltaY: -1 })));
     }
-    if (mode.startsWith("grouped-")) {
+    {
       const group = () =>
-        screen.container.querySelector<HTMLElement>(
-          '[data-timeline-row-kind="work-toggle"] button',
-        );
+        screen.container.querySelector<HTMLElement>('[data-timeline-row-kind="step-group"] button');
       // Rows above the group are measured after the first scroll lands, so the
       // group can settle off screen, where its expanded rows never mount.
       await vi.waitFor(async () => {
@@ -1297,7 +1289,7 @@ describe("MessagesTimeline messages", () => {
         )!;
       if (mode === "grouped-delayed")
         return screen.container.querySelector<HTMLElement>(
-          '[data-timeline-row-kind="work-toggle"] button',
+          '[data-timeline-row-kind="step-group"] button',
         )!;
       const rows = screen.container.querySelectorAll<HTMLElement>(
         '[data-timeline-row-kind="work"] [role="button"]',
@@ -2580,7 +2572,7 @@ it("keeps concurrent approvals actionable outside collapsed work and restores se
   await expect.element(screen.getByText("Open the current tab", { exact: true })).toBeVisible();
 });
 
-it("renders lone in-progress tools on settled failed turns in WorkGroupSection", async () => {
+it("reveals failures and filters the trace without hiding the following reply", async () => {
   setup();
   const threadId = ThreadId.make("failed-lone-running-thread");
   const at = (second: number) => DateTime.makeUnsafe(`2026-09-20T12:00:0${second}.000Z`);
@@ -2656,10 +2648,23 @@ it("renders lone in-progress tools on settled failed turns in WorkGroupSection",
       isWorking={false}
     />,
   );
-  await expect.element(screen.getByText("The provider stopped this turn.")).toBeVisible();
+  await expect.element(screen.getByText("1 failed")).toBeVisible();
   expect(screen.container.querySelector('[data-work-entry-id="cmd-before-error"]')).toBeNull();
-
   await click(screen.button(/^Worked/));
+  await click(screen.button(/^2 steps/));
+  await screen.getByRole("button", { name: "Show error" }).click();
+  await expect
+    .element(screen.getByText("The provider stopped this turn.", { exact: false }))
+    .toBeVisible();
+  await click(screen.button("Trace"));
+  await expect.element(page.getByText("Slowest")).toBeVisible();
+  const search = page.getByRole("searchbox");
+  await search.fill("nonexistent");
+  await expect.element(page.getByText("No matching steps")).toBeVisible();
+  await search.fill("pwd");
+  await expect.element(page.getByText("No matching steps")).not.toBeInTheDocument();
+  await userEvent.keyboard("{Escape}");
+
   await vi.waitFor(() => {
     const row = screen.container.querySelector('[data-work-entry-id="cmd-before-error"]');
     expect(row).not.toBeNull();
@@ -2726,9 +2731,11 @@ it("renders lone in-progress tools on settled failed turns in WorkGroupSection",
       isWorking={false}
     />,
   );
+  await click(screen.button(/^Worked/));
+  await click(screen.button(/^2 steps/));
   await vi.waitFor(() => {
     const row = screen.container.querySelector('[data-work-entry-id="cmd-trailing-running"]');
     expect(row).not.toBeNull();
-    expect(row?.textContent).toContain("git status");
+    expect(row?.textContent).toContain("git");
   });
 });

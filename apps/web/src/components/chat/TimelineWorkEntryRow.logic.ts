@@ -3,17 +3,16 @@ import type { MarkdownExtensions } from "~/markdown/wordsHast";
 import {
   resolveWorkEntryToolPresentation,
   toolGroupAction,
+  type ToolGroupSummaryKind,
 } from "@t3tools/client-runtime/work-log/presentation";
 import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
 import { isJavaScriptReplTool } from "@t3tools/shared/toolActivity";
 import { formatWorkspaceRelativePath } from "../../filePathDisplay";
 import { m, type MessageResolver } from "../../i18n/messages";
-import { type TimelineWorkEntry, type TimelineRow } from "./timelineRowContext";
+import { type TimelineWorkEntry } from "./timelineRowContext";
 import { type WorkEntryIconName } from "./TimelineToolActivityIcon";
 
-export function toolGroupSummaryIconName(
-  kind: Extract<TimelineRow, { kind: "work-toggle" }>["summaryKind"],
-): WorkEntryIconName {
+function toolGroupSummaryIconName(kind: ToolGroupSummaryKind): WorkEntryIconName {
   switch (kind) {
     case "pull-request":
     case "link-pr":

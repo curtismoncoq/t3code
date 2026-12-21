@@ -11044,16 +11044,6 @@
   "3a02a2fef4bc8115": "Actividad",
   "2e3883e61e916493": "imagen",
   "ba2e438fdf4bed98": "Llamadas a herramientas",
-  "63765670d612e2c0": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " agente activo"],
-        "other": [["count"], " agentes activos"]
-      }
-    ]
-  ],
   "f4863adc6ba72b82": "Script de configuración",
   "573cc24c455d486e": [
     "La configuración en segundo plano aún se está ejecutando: ",
@@ -23499,5 +23489,25 @@
   "f959b1a40607ecd4": "Cargando ejecuciones de flujos de trabajo…",
   "cb9501439d2adeae": "No se pudieron cargar las ejecuciones de flujos de trabajo de este hilo.",
   "5406d36a72bf2ab7": "Este hilo aún no tiene ejecuciones de flujos de trabajo.",
-  "1e3d896af54f0014": "página nueva"
+  "1e3d896af54f0014": "página nueva",
+  "85feedaeb0e70d6c": "Cargar trabajo anterior",
+  "8d87824265c42352": "Errores",
+  "c6a6df48c5d19765": "Llamada al modelo",
+  "d214ea6f26024cf5": "Transferencia",
+  "ec4c9ce6e399afeb": "Buscar pasos",
+  "e04f13145dc71ca0": "Pasos",
+  "ca29fa28e8cf4356": "Más lento",
+  "f52228d926fa3fa8": "No hay pasos coincidentes",
+  "b2f99c55403eaba5": "Ocultar error",
+  "3b1473f708e877d8": "Mostrar error",
+  "4101f92b3ad7578c": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " paso"],
+        "other": [["count"], " pasos"]
+      }
+    ]
+  ]
 }

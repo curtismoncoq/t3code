@@ -17,7 +17,11 @@ test(
 
     await expect(screen.getByText("The command printed one JSON line.")).toBeVisible();
     await screen.getByRole("button", "Worked for", { exact: false }).tap();
-    await screen.getByRole("button", "node -e", { exact: false }).first().tap();
+    await screen.getByRole("button", /^\d+ steps?\b/).tap();
+    await screen
+      .getByRole("button", /^Ran node/)
+      .first()
+      .tap();
     await app.screenshot("expanded");
     await expect(screen.getByText('"requestId":"keep-me"', { exact: false })).toBeVisible();
   },

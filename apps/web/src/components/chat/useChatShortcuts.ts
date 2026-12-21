@@ -163,6 +163,7 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
     ) {
       return;
     }
+    if (isElementOfAnyWindow(event.target) && event.target.closest("[data-step-trace]")) return;
     const doc = eventDocument(event);
     const { keybindings } = input;
     if (preventRepeatedTerminalCloseShortcut(event, keybindings)) {
