@@ -12064,18 +12064,6 @@
   "3a02a2fef4bc8115": "Aktywność",
   "2e3883e61e916493": "obraz",
   "ba2e438fdf4bed98": "Wywołania narzędzi",
-  "63765670d612e2c0": [
-    [
-      "count",
-      "plural",
-      {
-        "few": [["count"], " aktywne agenty"],
-        "many": [["count"], " aktywnych agentów"],
-        "one": [["count"], " aktywny agent"],
-        "other": [["count"], " aktywnych agentów"]
-      }
-    ]
-  ],
   "f4863adc6ba72b82": "Skrypt konfiguracji",
   "573cc24c455d486e": [
     "Konfiguracja w tle nadal działa: ",
@@ -25182,5 +25170,27 @@
   "f959b1a40607ecd4": "Wczytywanie uruchomień workflowów…",
   "cb9501439d2adeae": "Nie udało się wczytać uruchomień workflowów tego wątku.",
   "5406d36a72bf2ab7": "Ten wątek nie ma jeszcze żadnych uruchomień workflowów.",
-  "1e3d896af54f0014": "nowa strona"
+  "1e3d896af54f0014": "nowa strona",
+  "85feedaeb0e70d6c": "Wczytaj wcześniejszą pracę",
+  "8d87824265c42352": "Błędy",
+  "c6a6df48c5d19765": "Wywołanie modelu",
+  "d214ea6f26024cf5": "Przekazanie",
+  "ec4c9ce6e399afeb": "Szukaj kroków",
+  "e04f13145dc71ca0": "Kroki",
+  "ca29fa28e8cf4356": "Najwolniejszy",
+  "f52228d926fa3fa8": "Brak pasujących kroków",
+  "b2f99c55403eaba5": "Ukryj błąd",
+  "3b1473f708e877d8": "Pokaż błąd",
+  "4101f92b3ad7578c": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " krok"],
+        "other": [["count"], " kroków"],
+        "few": [["count"], " kroki"],
+        "many": [["count"], " kroków"]
+      }
+    ]
+  ]
 }

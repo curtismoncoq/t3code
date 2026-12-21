@@ -10883,16 +10883,6 @@
   "3a02a2fef4bc8115": "Activity",
   "2e3883e61e916493": "image",
   "ba2e438fdf4bed98": "Tool calls",
-  "63765670d612e2c0": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " active agent"],
-        "other": [["count"], " active agents"]
-      }
-    ]
-  ],
   "f4863adc6ba72b82": "Setup script",
   "573cc24c455d486e": [
     "Background setup is still running: ",
@@ -23195,5 +23185,25 @@
   "f959b1a40607ecd4": "Loading workflow runs…",
   "cb9501439d2adeae": "Could not load this thread's workflow runs.",
   "5406d36a72bf2ab7": "This thread has no workflow runs yet.",
-  "1e3d896af54f0014": "new page"
+  "1e3d896af54f0014": "new page",
+  "85feedaeb0e70d6c": "Load earlier work",
+  "4101f92b3ad7578c": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " step"],
+        "other": [["count"], " steps"]
+      }
+    ]
+  ],
+  "8d87824265c42352": "Errors",
+  "c6a6df48c5d19765": "Model call",
+  "d214ea6f26024cf5": "Handoff",
+  "ec4c9ce6e399afeb": "Search steps",
+  "e04f13145dc71ca0": "Steps",
+  "ca29fa28e8cf4356": "Slowest",
+  "f52228d926fa3fa8": "No matching steps",
+  "b2f99c55403eaba5": "Hide error",
+  "3b1473f708e877d8": "Show error"
 }

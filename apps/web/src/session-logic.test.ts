@@ -1257,9 +1257,9 @@ describe("HTML renders in the timeline", () => {
     expect(rowsFor(entries, true)).toEqual([
       "message",
       "turn-fold",
-      "work",
+      "step-group",
       "html-render",
-      "work",
+      "step-group",
       "message",
     ]);
   });

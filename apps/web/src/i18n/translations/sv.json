@@ -11009,16 +11009,6 @@
   "3a02a2fef4bc8115": "Aktivitet",
   "2e3883e61e916493": "bild",
   "ba2e438fdf4bed98": "Verktygsanrop",
-  "63765670d612e2c0": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " aktiv agent"],
-        "other": [["count"], " aktiva agenter"]
-      }
-    ]
-  ],
   "f4863adc6ba72b82": "Konfigurationsskript",
   "573cc24c455d486e": [
     "Konfigurationen i bakgrunden körs fortfarande: ",
@@ -23336,5 +23326,25 @@
   "f959b1a40607ecd4": "Läser in arbetsflödeskörningar…",
   "cb9501439d2adeae": "Det gick inte att läsa in den här trådens arbetsflödeskörningar.",
   "5406d36a72bf2ab7": "Den här tråden har inga arbetsflödeskörningar ännu.",
-  "1e3d896af54f0014": "ny sida"
+  "1e3d896af54f0014": "ny sida",
+  "85feedaeb0e70d6c": "Läs in tidigare arbete",
+  "8d87824265c42352": "Fel",
+  "c6a6df48c5d19765": "Modellanrop",
+  "d214ea6f26024cf5": "Överlämning",
+  "ec4c9ce6e399afeb": "Sök steg",
+  "e04f13145dc71ca0": "Steg",
+  "ca29fa28e8cf4356": "Långsammast",
+  "f52228d926fa3fa8": "Inga matchande steg",
+  "b2f99c55403eaba5": "Dölj fel",
+  "3b1473f708e877d8": "Visa fel",
+  "4101f92b3ad7578c": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " steg"],
+        "other": [["count"], " steg"]
+      }
+    ]
+  ]
 }
