@@ -1819,9 +1819,9 @@ export class CodexAppServerClientFactory extends Context.Service<
 export const CODEX_THREAD_CONFIG = {
   "tools.update_plan.enabled": true,
   mcp_optional_startup_grace_ms: 10_000,
-  // Tool calls stop waiting on the detailed reasoning summary. Codex applies it only to its
-  // built-in OpenAI provider and sends each summary section whole, not as token deltas.
-  "features.concurrent_reasoning_summaries": true,
+  // Concurrent summaries can arrive empty on Codex 0.179 even when requested.
+  // Wait for the provider's summary so the timeline can retain it.
+  "features.concurrent_reasoning_summaries": false,
 } as const;
 
 // Codex compacts beside the turn and swaps the result in at a step boundary, keeping what came
