@@ -266,9 +266,8 @@ function FloatingWorkspaceWindow({ environmentId }: { readonly environmentId: En
     >
       <div
         className={cn(
-          "flex h-9 shrink-0 touch-none select-none items-center gap-1 border-b border-border/70 pe-1 ps-2",
+          "flex h-9 shrink-0 touch-none select-none items-center gap-1 pe-1.5 ps-1",
           !expanded && "cursor-grab active:cursor-grabbing",
-          store.minimized && "border-b-0",
         )}
         onDoubleClick={(event) => {
           if ((event.target as HTMLElement).closest("button, [role=tab]")) return;
@@ -292,7 +291,7 @@ function FloatingWorkspaceWindow({ environmentId }: { readonly environmentId: En
                 aria-label={gt`Terminal ${{ number: tab.number }}`}
                 aria-selected={active}
                 className={cn(
-                  "group/tab flex h-7 shrink-0 cursor-default items-center gap-1.5 rounded-md ps-1.5 pe-2 text-xs",
+                  "group/tab flex h-7 shrink-0 cursor-default items-center gap-1.5 ps-1.5 pe-2 text-xs",
                   active
                     ? "bg-accent text-foreground"
                     : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
@@ -306,6 +305,8 @@ function FloatingWorkspaceWindow({ environmentId }: { readonly environmentId: En
                   }
                 }}
                 role="tab"
+                // Concentric with the window corner: its radius less the 1px border and 4px gap.
+                style={{ borderRadius: "calc(var(--radius-xl) - 5px)" }}
                 tabIndex={0}
                 onKeyDown={(event) => {
                   if (event.key === "Enter" || event.key === " ") store.selectTab(tab.id);
@@ -364,7 +365,12 @@ function FloatingWorkspaceWindow({ environmentId }: { readonly environmentId: En
           <XIcon />
         </Button>
       </div>
-      <div className={cn("relative min-h-0 flex-1 bg-background", store.minimized && "hidden")}>
+      <div
+        className={cn(
+          "relative min-h-0 flex-1 border-t border-border/70 bg-background",
+          store.minimized && "hidden",
+        )}
+      >
         {readyRoot !== null ? (
           store.tabs.map((tab) => {
             const active = tab.id === store.activeTabId;
