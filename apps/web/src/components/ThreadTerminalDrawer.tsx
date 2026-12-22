@@ -74,6 +74,7 @@ import { useOpenInPreferredEditor } from "../editorPreferences";
 import { isTerminalUrl, resolveTerminalLinkTarget } from "../terminal-links";
 import {
   isDiffToggleShortcut,
+  isFloatingWorkspaceToggleShortcut,
   isTerminalClearShortcut,
   isTerminalFindShortcut,
   isTerminalNewShortcut,
@@ -1251,6 +1252,7 @@ function TerminalSessionViewport({
         }
         if (
           isTerminalToggleShortcut(event, currentKeybindings, options) ||
+          isFloatingWorkspaceToggleShortcut(event, currentKeybindings, options) ||
           isTerminalSplitShortcut(event, currentKeybindings, options) ||
           isTerminalSplitVerticalShortcut(event, currentKeybindings, options) ||
           isTerminalNewShortcut(event, currentKeybindings, options) ||

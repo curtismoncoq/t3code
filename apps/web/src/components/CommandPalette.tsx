@@ -89,6 +89,8 @@ import {
   UserPlusIcon,
   WorkflowIcon,
 } from "lucide-react";
+import { isElectron } from "../env";
+import { useFloatingWorkspaceStore } from "../floatingWorkspaceStore";
 import { openThreadFind } from "./chat/threadFindStore";
 import { preloadThreadPullRequestsPanel } from "./chat/rightPanelSurfacePreload";
 import { dispatchPreviewAction } from "./preview/previewActionBus";
@@ -1984,6 +1986,20 @@ function OpenCommandPaletteDialog(props: {
   actionItems.push(changeAppearanceItem);
 
   actionItems.push(themeEditorItem);
+
+  if (isElectron) {
+    actionItems.push({
+      kind: "action",
+      value: "action:floating-workspace",
+      searchTerms: ["floating", "workspace", "overlay", "terminal", "scratchpad", "notes"],
+      title: gt`Toggle floating workspace`,
+      icon: <AppWindowIcon className={ITEM_ICON_CLASS} />,
+      shortcutCommand: "floatingWorkspace.toggle",
+      run: async () => {
+        useFloatingWorkspaceStore.getState().toggle();
+      },
+    });
+  }
 
   if (environments.some((environment) => environment.serverConfig !== null)) {
     actionItems.push({

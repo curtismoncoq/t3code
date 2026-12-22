@@ -23617,5 +23617,18 @@
         "other": [["count"], " étapes"]
       }
     ]
-  ]
+  ],
+  "2545baa2a4b0a7ce": "Afficher ou masquer l’espace de travail flottant",
+  "150dcd593cddea36": "Impossible de créer le dossier de l’espace de travail flottant.",
+  "e358b081ade12710": "Ce serveur ne prend pas en charge l’espace de travail flottant.",
+  "260e611db5fa4880": "Espace de travail flottant",
+  "329acdd246ca9510": ["Fermer le terminal ", ["number"]],
+  "38cff4f1fa314e4a": "Restaurer",
+  "0c03164f7ad43ad4": "Réduire",
+  "cafe1b37e0900e8b": "Quitter la taille maximale",
+  "28cd1b9141bd07f7": "Agrandir à la taille maximale",
+  "45f1f7c7b06116d3": "Fermer l’espace de travail flottant",
+  "b0e84e35de44a0c3": "Terminal",
+  "8962efd85be77cd3": "Nouveau terminal",
+  "e4484794cec3dab4": "Espace de travail flottant : Afficher ou masquer"
 }

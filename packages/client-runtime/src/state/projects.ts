@@ -176,6 +176,20 @@ export function isScratchProject(
   );
 }
 
+/** The desktop floating workspace's folder, beside the server's new-projects folder. */
+export function floatingWorkspaceRoot(newProjectsRoot: string | null | undefined): string | null {
+  const match = newProjectsRoot ? /^(.*?)([\\/])[^\\/]+[\\/]*$/.exec(newProjectsRoot) : null;
+  return match ? `${match[1]}${match[2]}floating-workspace` : null;
+}
+
+export function isFloatingWorkspaceProject(
+  project: { readonly workspaceRoot: string },
+  newProjectsRoot: string | null | undefined,
+): boolean {
+  const root = floatingWorkspaceRoot(newProjectsRoot);
+  return root !== null && findProjectByPath([project], root) !== undefined;
+}
+
 export function inferProjectTitleFromPath(value: string): string {
   const normalized = normalizeProjectPathForDispatch(value);
   const absolutePath = splitAbsolutePath(normalized);

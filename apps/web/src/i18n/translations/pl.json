@@ -25192,5 +25192,18 @@
         "many": [["count"], " kroków"]
       }
     ]
-  ]
+  ],
+  "2545baa2a4b0a7ce": "Pokaż lub ukryj pływający obszar roboczy",
+  "150dcd593cddea36": "Nie udało się utworzyć folderu pływającego obszaru roboczego.",
+  "e358b081ade12710": "Ten serwer nie obsługuje pływającego obszaru roboczego.",
+  "260e611db5fa4880": "Pływający obszar roboczy",
+  "329acdd246ca9510": ["Zamknij terminal ", ["number"]],
+  "38cff4f1fa314e4a": "Przywróć",
+  "0c03164f7ad43ad4": "Minimalizuj",
+  "cafe1b37e0900e8b": "Wyjdź z pełnego rozmiaru",
+  "28cd1b9141bd07f7": "Rozwiń do pełnego rozmiaru",
+  "45f1f7c7b06116d3": "Zamknij pływający obszar roboczy",
+  "b0e84e35de44a0c3": "Terminal",
+  "8962efd85be77cd3": "Nowy terminal",
+  "e4484794cec3dab4": "Pływający obszar roboczy: Pokaż lub ukryj"
 }

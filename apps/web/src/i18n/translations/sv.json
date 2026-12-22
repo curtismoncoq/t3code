@@ -23346,5 +23346,18 @@
         "other": [["count"], " steg"]
       }
     ]
-  ]
+  ],
+  "2545baa2a4b0a7ce": "Visa eller dölj flytande arbetsyta",
+  "150dcd593cddea36": "Det gick inte att skapa mappen för den flytande arbetsytan.",
+  "e358b081ade12710": "Den här servern stöder inte den flytande arbetsytan.",
+  "260e611db5fa4880": "Flytande arbetsyta",
+  "329acdd246ca9510": ["Stäng terminal ", ["number"]],
+  "38cff4f1fa314e4a": "Återställ",
+  "0c03164f7ad43ad4": "Minimera",
+  "cafe1b37e0900e8b": "Avsluta full storlek",
+  "28cd1b9141bd07f7": "Expandera till full storlek",
+  "45f1f7c7b06116d3": "Stäng den flytande arbetsytan",
+  "b0e84e35de44a0c3": "Terminal",
+  "8962efd85be77cd3": "Ny terminal",
+  "e4484794cec3dab4": "Flytande arbetsyta: Visa eller dölj"
 }
