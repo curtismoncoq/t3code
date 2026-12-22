@@ -3503,6 +3503,7 @@ export default function ChatView(props: ChatViewProps) {
   // An embedded thread's commands run in its host's terminal, which is the host's checkout.
   const runsOutsideHostCheckout =
     embedded && (activeThread?.worktreePath ?? null) !== (panelHostShell?.worktreePath ?? null);
+  const timelineRunShellCommand = parentPanel ? parentPanel.runShellCommand : runShellCommandStable;
   // A maximized panel covers the terminal drawer the command runs in.
   const runSideChatShellCommandStable = useStableCallback((command: string) => {
     if (activeThreadRef) useRightPanelStore.getState().setMaximized(activeThreadRef, false);
@@ -4364,8 +4365,8 @@ export default function ChatView(props: ChatViewProps) {
                       ? { onAskAssistantTextInSideChat: askInSideChatStable }
                       : {})}
                     onReplyToResponse={replyToResponseStable}
-                    {...(activeProject && !runsOutsideHostCheckout
-                      ? { onRunShellCommand: parentPanel?.runShellCommand ?? runShellCommandStable }
+                    {...(activeProject && !runsOutsideHostCheckout && timelineRunShellCommand
+                      ? { onRunShellCommand: timelineRunShellCommand }
                       : {})}
                     isWorking={isWorking}
                     runlessWorkActive={runlessWorkStartedAt !== null}
@@ -4425,7 +4426,7 @@ export default function ChatView(props: ChatViewProps) {
                     routeThreadKey={displayedTimelineKey}
                     displayThreadKey={displayedTimelineKey}
                     announceTurnStatus={!isProviderSubagent}
-                    onOpenToolDiff={parentPanel?.openToolDiff ?? onOpenToolDiffStable}
+                    onOpenToolDiff={parentPanel ? parentPanel.openToolDiff : onOpenToolDiffStable}
                     // A fork would promote the side chat.
                     {...(embedded ? {} : { onForkFromRun: onForkFromRunStable })}
                     onOpenThread={onOpenRelatedThreadStable}

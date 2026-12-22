@@ -93,6 +93,7 @@ export const environmentThreadShells = createEnvironmentThreadShellAtoms({
   shellStateAtom: environmentShell.stateValueAtom,
   threadFamilyAtom: threadFamilies.familyAtom,
   hiddenThreadTagsAtom: () => NO_HIDDEN_TAGS,
+  serverConfigValueAtom: serverEnvironment.configValueAtom,
   threadGroupsEnabledAtom: serverEnvironment.threadGroupsEnabledAtom,
 });
 
@@ -209,6 +210,7 @@ export const steadyNavigationThreadShellsAtom = createEnvironmentThreadShellAtom
   shellStateAtom: environmentShell.stateValueAtom,
   threadFamilyAtom: threadFamilies.familyAtom,
   hiddenThreadTagsAtom: () => NO_HIDDEN_TAGS,
+  serverConfigValueAtom: serverEnvironment.configValueAtom,
   threadGroupsEnabledAtom: serverEnvironment.threadGroupsEnabledAtom,
 }).navigationThreadShellsAtom;
 

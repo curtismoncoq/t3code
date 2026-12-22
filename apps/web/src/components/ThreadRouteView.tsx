@@ -170,7 +170,12 @@ export function ThreadRouteView({
       </ThreadPanes>
     );
   };
-  const hiddenByTagFilter = serverThreadRef !== null && hiddenKeys.has(threadKey(serverThreadRef));
+  // Unlisted, but a link from a floating chat, such as to its subagent, still opens here.
+  const floatingKeys = useAtomValue(environmentThreadShells.floatingThreadKeysAtom);
+  const hiddenByTagFilter =
+    serverThreadRef !== null &&
+    hiddenKeys.has(threadKey(serverThreadRef)) &&
+    !floatingKeys.has(threadKey(serverThreadRef));
   // Cached detail can predate a tag or an archive, so while hiding an off-shell thread opens only
   // as the child of a loaded, visible parent (lineage never changes); anything else stays closed.
   const offShellBlocked =

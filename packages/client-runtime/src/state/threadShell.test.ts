@@ -48,6 +48,9 @@ function makeHarness(environmentIds: ReadonlyArray<EnvironmentId> = [environment
   const threadFamilyAtom = (familyEnvironmentId: EnvironmentId, threadId: ThreadId) =>
     familyAtom(JSON.stringify([familyEnvironmentId, threadId]));
   const threadGroupsEnabledAtom = Atom.family((_environmentId: EnvironmentId) => Atom.make(true));
+  const serverConfigValueAtom = Atom.family((_environmentId: EnvironmentId) =>
+    Atom.make({ newProjectsRoot: "/home/user/.t3/projects" }),
+  );
   const catalogValueAtom = Atom.make({
     isReady: true,
     entries: new Map(
@@ -81,12 +84,34 @@ function makeHarness(environmentIds: ReadonlyArray<EnvironmentId> = [environment
       shellStateAtom,
       threadFamilyAtom,
       hiddenThreadTagsAtom: () => Atom.make(null),
+      serverConfigValueAtom,
       threadGroupsEnabledAtom,
     }),
   };
 }
 
 describe("v2 thread shell lists", () => {
+  it("leaves the floating workspace's chats out of lists but keeps them readable", () => {
+    const { registry, threads, snapshotAtom } = makeHarness();
+    const [project] = v2ShellSnapshot.projects;
+    const chat = { ...v2ThreadShell, id: ThreadId.make("chat"), projectId: otherProjectId };
+    registry.set(snapshotAtom(environmentId), {
+      ...v2ShellSnapshot,
+      projects: [
+        project!,
+        { ...project!, id: otherProjectId, workspaceRoot: "/home/user/.t3/floating-workspace" },
+      ],
+      threads: [v2ThreadShell, chat],
+    });
+    const ids = (shells: ReadonlyArray<{ readonly id: ThreadId }>) => shells.map(({ id }) => id);
+
+    expect(ids(registry.get(threads.navigationThreadShellsAtom))).toEqual([v2ThreadShell.id]);
+    expect(ids(registry.get(threads.visibleThreadShellsAtom))).toEqual([v2ThreadShell.id]);
+    expect(registry.get(threads.threadShellAtom({ environmentId, threadId: chat.id }))?.id).toBe(
+      chat.id,
+    );
+  });
+
   it("reads a machine's threads as ungrouped while its Thread groups setting is off", () => {
     const { registry, threads, snapshotAtom, threadGroupsEnabledAtom } = makeHarness([
       environmentId,

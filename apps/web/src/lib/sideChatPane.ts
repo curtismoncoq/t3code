@@ -32,8 +32,10 @@ export function isInSideChatPane(target: EventTarget | null): boolean {
 export interface SideChatParentPanel {
   /** The thread whose panel shows the embedded one. */
   readonly hostRef: ScopedThreadRef;
-  readonly openToolDiff: (target: ToolCallDiffTarget) => void;
-  readonly runShellCommand: (command: string) => void;
+  /** Omitted where no diff panel can show them. */
+  readonly openToolDiff?: (target: ToolCallDiffTarget) => void;
+  /** Omitted where no terminal drawer can run them. */
+  readonly runShellCommand?: (command: string) => void;
 }
 
 /**

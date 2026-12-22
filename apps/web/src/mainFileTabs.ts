@@ -1,5 +1,6 @@
 import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { ScopedThreadRef } from "@t3tools/contracts";
+import { resolveWorkspaceFilePath } from "@t3tools/shared/path";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
@@ -8,6 +9,7 @@ import { resolveStorage } from "./lib/storage";
 import { randomUUID } from "./lib/utils";
 import { requestWorkspaceFocus } from "./lib/workspaceFocus";
 import { rightPanelHostRef, useRightPanelStore } from "./rightPanelStore";
+import { readProject, readThreadShell } from "./state/entities";
 import { threadPopoutWindow } from "./threadPopoutStore";
 import type { ChatFileAttachment } from "./types";
 
@@ -155,6 +157,14 @@ function showMainFile(owner: string, place: (paneKeys?: readonly string[]) => st
   return key;
 }
 
+function threadWorkspaceRoot(ref: ScopedThreadRef): string | undefined {
+  const shell = readThreadShell(ref);
+  if (shell === null) return undefined;
+  if (shell.worktreePath !== null) return shell.worktreePath;
+  return readProject({ environmentId: ref.environmentId, projectId: shell.projectId })
+    ?.workspaceRoot;
+}
+
 /** Opens a file as a tab of the main view, in the focused pane. "." shows the file tree instead. */
 export function openMainFile(
   ref: ScopedThreadRef,
@@ -164,6 +174,12 @@ export function openMainFile(
   const host = rightPanelHostRef(ref);
   const panels = useRightPanelStore.getState();
   if (path === ".") return panels.open(host, "files");
+  // Tabs read relative paths from the host's folder, which can differ from this thread's.
+  const root = host === ref || attachment ? undefined : threadWorkspaceRoot(ref);
+  const ownerPath =
+    root !== undefined && root !== threadWorkspaceRoot(host)
+      ? resolveWorkspaceFilePath(path, root)
+      : path;
   panels.markUserAction(host);
   // The tab shows beside the panel, so a panel that covers the main view gives way.
   panels.setMaximized(host, false);
@@ -171,7 +187,7 @@ export function openMainFile(
   if (readSheetLayout(view)) panels.close(host);
   const owner = scopedThreadKey(host);
   const key = showMainFile(owner, (paneKeys) =>
-    placeMainFile(owner, { path, attachment }, options, paneKeys),
+    placeMainFile(owner, { path: ownerPath, attachment }, options, paneKeys),
   );
   // Browsing with a preview keeps focus where it is; the tree moves it on a click or Enter.
   if (!options.preview) requestWorkspaceFocus({ area: key }, view.document);

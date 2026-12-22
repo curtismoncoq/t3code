@@ -1,5 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
-import { type EnvironmentId, type ScopedThreadRef, ThreadId } from "@t3tools/contracts";
+import {
+  type EnvironmentId,
+  type ProviderInstanceId,
+  type ScopedThreadRef,
+  ThreadId,
+} from "@t3tools/contracts";
 import {
   findProjectByPath,
   floatingWorkspaceRoot,
@@ -20,6 +25,7 @@ import {
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
   useEffect,
   useRef,
   useState,
@@ -42,6 +48,15 @@ import { environmentSnapshotAtom } from "../state/shell";
 import { terminalEnvironment } from "../state/terminal";
 import { useAtomCommand } from "../state/use-atom-command";
 import {
+  FloatingChat,
+  FloatingChatTitle,
+  FloatingProviderIcon,
+  focusFloatingChat,
+  useCloseFloatingChat,
+  useFloatingChatProviders,
+  useNewFloatingChat,
+} from "./FloatingChat";
+import {
   fileNameOf,
   FloatingMarkdownTab,
   OpenMarkdownForm,
@@ -49,7 +64,16 @@ import {
 } from "./FloatingMarkdown";
 import { TerminalViewport } from "./ThreadTerminalDrawer";
 import { Button } from "./ui/button";
-import { Menu, MenuItem, MenuPopup, MenuShortcut, MenuTrigger } from "./ui/menu";
+import {
+  Menu,
+  MenuGroup,
+  MenuGroupLabel,
+  MenuItem,
+  MenuPopup,
+  MenuSeparator,
+  MenuShortcut,
+  MenuTrigger,
+} from "./ui/menu";
 import { PanelTabCloseButton } from "./ui/panel-tab-close-button";
 
 // Floating terminals live outside any thread; the server keys their sessions by this id.
@@ -162,6 +186,48 @@ export function FloatingWorkspace() {
   return environmentId === null ? null : <FloatingWorkspaceWindow environmentId={environmentId} />;
 }
 
+function FloatingTabButton(props: {
+  readonly title: string;
+  readonly icon: ReactNode;
+  readonly active: boolean;
+  readonly onSelect: () => void;
+  readonly onClose: () => void;
+}) {
+  const gt = useGT();
+  const { title, active, onSelect, onClose } = props;
+  return (
+    <div
+      aria-label={title}
+      aria-selected={active}
+      className={cn(
+        "group/tab flex h-7 shrink-0 cursor-default items-center gap-1.5 ps-1.5 pe-2 text-xs",
+        active
+          ? "bg-accent text-foreground"
+          : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
+      )}
+      onClick={onSelect}
+      onMouseDown={(event) => {
+        if (event.button === 1) {
+          event.preventDefault();
+          onClose();
+        }
+      }}
+      role="tab"
+      // Concentric with the window corner: its radius less the 1px border and 4px gap.
+      style={{ borderRadius: "calc(var(--radius-xl) - 5px)" }}
+      tabIndex={0}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") onSelect();
+      }}
+    >
+      <PanelTabCloseButton label={gt`Close ${{ title }}`} onClick={onClose}>
+        {props.icon}
+      </PanelTabCloseButton>
+      <span className="max-w-40 truncate">{title}</span>
+    </div>
+  );
+}
+
 function FloatingWorkspaceWindow({ environmentId }: { readonly environmentId: EnvironmentId }) {
   const gt = useGT();
   const store = useFloatingWorkspaceStore();
@@ -189,12 +255,19 @@ function FloatingWorkspaceWindow({ environmentId }: { readonly environmentId: En
   const writableRoots = snapshot?.projects.map((project) => project.workspaceRoot) ?? [];
   const createMarkdown = useNewMarkdown(environmentId, readyRoot);
 
-  const tabTitle = (tab: FloatingTab) =>
-    tab.kind === "terminal" ? gt`Terminal ${{ number: tab.number }}` : fileNameOf(tab.path);
+  const projectId =
+    readyRoot === null
+      ? null
+      : (findProjectByPath(snapshot?.projects ?? [], readyRoot)?.id ?? null);
+  const providers = useFloatingChatProviders(environmentId, projectId);
+  const createChat = useNewFloatingChat(environmentId, projectId);
+  const closeChat = useCloseFloatingChat(environmentId);
 
-  const closeTab = ({ id, kind }: FloatingTab) => {
+  const closeTab = (tab: FloatingTab) => {
+    if (tab.kind === "chat") return void closeChat(tab);
+    const { id } = tab;
     store.closeTab(id);
-    if (kind !== "terminal") return;
+    if (tab.kind !== "terminal") return;
     void closeTerminal({
       environmentId,
       input: { threadId: FLOATING_THREAD_ID, terminalId: id, deleteHistory: true },
@@ -208,6 +281,10 @@ function FloatingWorkspaceWindow({ environmentId }: { readonly environmentId: En
   const newMarkdown = () => {
     setOpeningFile(false);
     void createMarkdown();
+  };
+  const newChat = (instanceId: ProviderInstanceId) => {
+    setOpeningFile(false);
+    void createChat(instanceId);
   };
   const newTabActions = [
     { key: "M", label: gt`New markdown`, icon: FileTextIcon, run: newMarkdown, needsFolder: true },
@@ -333,49 +410,38 @@ function FloatingWorkspaceWindow({ environmentId }: { readonly environmentId: En
       >
         <div className="flex min-w-0 items-center gap-0.5 overflow-x-auto" role="tablist">
           {store.tabs.map((tab) => {
-            const active = tab.id === store.activeTabId;
-            return (
-              <div
-                aria-label={tabTitle(tab)}
-                aria-selected={active}
-                className={cn(
-                  "group/tab flex h-7 shrink-0 cursor-default items-center gap-1.5 ps-1.5 pe-2 text-xs",
-                  active
-                    ? "bg-accent text-foreground"
-                    : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
-                )}
+            const render = (title: string, icon: ReactNode) => (
+              <FloatingTabButton
+                active={tab.id === store.activeTabId}
+                icon={icon}
                 key={tab.id}
-                onClick={() => {
+                onClose={() => closeTab(tab)}
+                onSelect={() => {
                   setOpeningFile(false);
                   store.selectTab(tab.id);
+                  if (tab.kind === "chat") focusFloatingChat();
                 }}
-                onMouseDown={(event) => {
-                  if (event.button === 1) {
-                    event.preventDefault();
-                    closeTab(tab);
-                  }
-                }}
-                role="tab"
-                // Concentric with the window corner: its radius less the 1px border and 4px gap.
-                style={{ borderRadius: "calc(var(--radius-xl) - 5px)" }}
-                tabIndex={0}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" || event.key === " ") store.selectTab(tab.id);
-                }}
-              >
-                <PanelTabCloseButton
-                  label={gt`Close ${{ title: tabTitle(tab) }}`}
-                  onClick={() => closeTab(tab)}
-                >
-                  {tab.kind === "terminal" ? (
-                    <SquareTerminalIcon className="size-3" />
-                  ) : (
-                    <FileTextIcon className="size-3" />
-                  )}
-                </PanelTabCloseButton>
-                <span className="max-w-40 truncate">{tabTitle(tab)}</span>
-              </div>
+                title={title}
+              />
             );
+            if (tab.kind === "chat") {
+              return (
+                <FloatingChatTitle
+                  environmentId={environmentId}
+                  key={tab.id}
+                  providers={providers}
+                  tab={tab}
+                >
+                  {render}
+                </FloatingChatTitle>
+              );
+            }
+            return tab.kind === "terminal"
+              ? render(
+                  gt`Terminal ${{ number: tab.number }}`,
+                  <SquareTerminalIcon className="size-3" />,
+                )
+              : render(fileNameOf(tab.path), <FileTextIcon className="size-3" />);
           })}
         </div>
         <Menu open={menuOpen} onOpenChange={setMenuOpen}>
@@ -394,6 +460,24 @@ function FloatingWorkspaceWindow({ environmentId }: { readonly environmentId: En
                 <MenuShortcut>{key}</MenuShortcut>
               </MenuItem>
             ))}
+            {providers.length > 0 ? (
+              <MenuGroup>
+                <MenuSeparator />
+                <MenuGroupLabel>
+                  <T>New chat</T>
+                </MenuGroupLabel>
+                {providers.map((entry) => (
+                  <MenuItem
+                    disabled={projectId === null}
+                    key={entry.instanceId}
+                    onClick={() => newChat(entry.instanceId)}
+                  >
+                    <FloatingProviderIcon className="size-4" entry={entry} />
+                    {entry.displayName}
+                  </MenuItem>
+                ))}
+              </MenuGroup>
+            ) : null}
           </MenuPopup>
         </Menu>
         <div className="min-w-2 flex-1" />
@@ -431,6 +515,14 @@ function FloatingWorkspaceWindow({ environmentId }: { readonly environmentId: En
         {readyRoot !== null ? (
           store.tabs.map((tab) => {
             const active = tab.id === store.activeTabId;
+            if (tab.kind === "chat") {
+              // Its thread runs on the server, so only the shown chat needs a view.
+              return active ? (
+                <div className="absolute inset-0" key={tab.id}>
+                  <FloatingChat environmentId={environmentId} tab={tab} />
+                </div>
+              ) : null;
+            }
             if (tab.kind === "markdown") {
               return (
                 <div className={cn("absolute inset-0", !active && "invisible")} key={tab.id}>

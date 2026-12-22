@@ -7,6 +7,7 @@ import type {
   ProjectId,
   ScopedProjectRef,
   ScopedThreadRef,
+  ServerConfig,
   ThreadId,
 } from "@t3tools/contracts";
 import {
@@ -28,6 +29,7 @@ import {
   threadFollowsConnection,
   threadRuntimeIsActive,
 } from "./models.ts";
+import { floatingWorkspaceRoot, findProjectByPath } from "./projects.ts";
 import { hiddenThreadKeys, NO_HIDDEN_THREADS } from "./threadTagFilter.ts";
 import { type EnvironmentCatalogState, enabledEnvironmentIds } from "./connections.ts";
 import type { EnvironmentConnectionPhase } from "../connection/presentation.ts";
@@ -453,6 +455,10 @@ export function createEnvironmentThreadShellAtoms(input: {
   readonly hiddenThreadTagsAtom: (
     environmentId: EnvironmentId,
   ) => Atom.Atom<ReadonlyArray<string> | null>;
+  /** Tells which project backs the floating workspace, whose threads are never listed. */
+  readonly serverConfigValueAtom?: (
+    environmentId: EnvironmentId,
+  ) => Atom.Atom<Pick<ServerConfig, "newProjectsRoot"> | null>;
   /** The environment's Thread groups setting. While off, its threads read as having no group. */
   readonly threadGroupsEnabledAtom: (environmentId: EnvironmentId) => Atom.Atom<boolean>;
 }) {
@@ -943,10 +949,37 @@ export function createEnvironmentThreadShellAtoms(input: {
     Atom.withLabel("environment-thread-shell-list"),
   );
 
+  /** Threads of the floating workspace's project: its chat tabs and their subagents. */
+  let previousFloatingThreadKeys: ReadonlySet<string> = NO_HIDDEN_THREADS;
+  const floatingThreadKeysAtom = Atom.make((get) => {
+    const next = new Set<string>();
+    for (const environmentId of enabledEnvironmentIds(get(input.catalogValueAtom))) {
+      const root = floatingWorkspaceRoot(
+        input.serverConfigValueAtom &&
+          get(input.serverConfigValueAtom(environmentId))?.newProjectsRoot,
+      );
+      if (root === null) continue;
+      const projects = get(input.snapshotAtom(environmentId))?.projects ?? [];
+      const project = findProjectByPath(projects, root);
+      if (project === undefined) continue;
+      const refs = get(environmentThreadRefsByProjectAtom(environmentId)).get(project.id) ?? [];
+      for (const ref of refs) next.add(threadKey(ref));
+    }
+    if (
+      next.size === previousFloatingThreadKeys.size &&
+      [...next].every((key) => previousFloatingThreadKeys.has(key))
+    ) {
+      return previousFloatingThreadKeys;
+    }
+    previousFloatingThreadKeys = next;
+    return next;
+  }).pipe(Atom.withLabel("environment-floating-thread-keys"));
+
   // Point reads and threadShellsAtom stay complete, so code that asks whether a thread
   // exists (outboxes, drafts, removals) never mistakes a hidden thread for a missing one.
   let previousHiddenThreadKeys: ReadonlySet<string> = NO_HIDDEN_THREADS;
   const hiddenThreadKeysAtom = Atom.make((get) => {
+    const floating = get(floatingThreadKeysAtom);
     const environments = Array.from(
       enabledEnvironmentIds(get(input.catalogValueAtom)),
       (environmentId) => ({
@@ -956,14 +989,15 @@ export function createEnvironmentThreadShellAtoms(input: {
     );
     // Read shells only while some environment hides tags, so streaming ticks cost nothing otherwise.
     if (!environments.some((environment) => environment.hiddenTags !== null)) {
-      previousHiddenThreadKeys = NO_HIDDEN_THREADS;
-      return NO_HIDDEN_THREADS;
+      previousHiddenThreadKeys = floating;
+      return floating;
     }
     const next = hiddenThreadKeys(
       environments.map((environment) => ({
         ...environment,
         threads: get(environmentThreadsAtom(environment.environmentId)),
       })),
+      floating,
     );
     if (
       next.size === previousHiddenThreadKeys.size &&
@@ -1190,6 +1224,7 @@ export function createEnvironmentThreadShellAtoms(input: {
     threadShellsAtom,
     visibleThreadShellsAtom,
     hiddenThreadKeysAtom,
+    floatingThreadKeysAtom,
     anyEnvironmentHidingAtom,
     quietThreadShellsAtom,
     liveNavigationThreadShellsAtom,
