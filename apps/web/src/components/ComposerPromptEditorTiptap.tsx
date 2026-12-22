@@ -10,6 +10,7 @@ import {
   InputRule,
   Node,
   wrappingInputRule,
+  type Extensions,
   type JSONContent,
   type TiptapEditorHTMLElement,
 } from "@tiptap/core";
@@ -1121,8 +1122,20 @@ const ComposerUndoGroupingExtension = Extension.create<
   },
 });
 
+const COMPOSER_CHIP_EXTENSIONS: Extensions = [
+  ComposerMentionExtension,
+  ComposerSkillExtension,
+  ComposerModelExtension,
+  ComposerCitationExtension,
+  ComposerContextReferenceExtension,
+  ComposerChipSelectionExtension,
+];
+
 // Module scope keeps extension identity stable; Tiptap hooks read config through this.
-function createComposerExtensions(richText: boolean) {
+export function createComposerExtensions(
+  richText: boolean,
+  chips: Extensions = COMPOSER_CHIP_EXTENSIONS,
+) {
   return [
     StarterKit.configure({
       blockquote: false,
@@ -1149,12 +1162,7 @@ function createComposerExtensions(richText: boolean) {
     Paragraph.extend({ selectable: false }),
     ComposerUndoGroupingExtension,
     ComposerTextDirectionExtension,
-    ComposerMentionExtension,
-    ComposerSkillExtension,
-    ComposerModelExtension,
-    ComposerCitationExtension,
-    ComposerContextReferenceExtension,
-    ComposerChipSelectionExtension,
+    ...chips,
     ...(richText
       ? [
           ComposerMarkdownSourceExtension,
