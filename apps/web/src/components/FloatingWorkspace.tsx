@@ -291,9 +291,10 @@ function FloatingWorkspaceWindow({ environmentId }: { readonly environmentId: En
     <div
       aria-label={gt`Floating workspace`}
       className={cn(
-        // Below the app's dialogs (50), which can open over it.
+        // The title bar's controls and the dialogs share this layer: the window comes after the
+        // first and before the second in the page, so it covers one and stays under the other.
         // Electron hit-tests the title bar's drag region through this window without no-drag.
-        "dialog-glass fixed z-[49] flex flex-col overflow-hidden rounded-xl border text-popover-foreground shadow-lg [-webkit-app-region:no-drag]",
+        "dialog-glass fixed z-50 flex flex-col overflow-hidden rounded-xl border text-popover-foreground shadow-lg [-webkit-app-region:no-drag]",
         expanded && "inset-2",
       )}
       data-floating-workspace
