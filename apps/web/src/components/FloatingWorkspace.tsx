@@ -28,6 +28,7 @@ import { type FloatingRect, useFloatingWorkspaceStore } from "../floatingWorkspa
 import { useLocalStorage } from "../hooks/useLocalStorage";
 import { useViewportSize } from "../hooks/useViewportSize";
 import { cn, newProjectId } from "../lib/utils";
+import { useMacWindowButtonsVisible } from "../lib/windowControlsOverlay";
 import { usePrimaryEnvironmentId } from "../state/environments";
 import { projectEnvironment } from "../state/projects";
 import { primaryServerKeybindingsAtom, serverEnvironment } from "../state/server";
@@ -42,12 +43,18 @@ import { PanelTabCloseButton } from "./ui/panel-tab-close-button";
 // Floating terminals live outside any thread; the server keys their sessions by this id.
 const FLOATING_THREAD_ID = ThreadId.make("floating-workspace");
 const MARGIN = 8;
+// The h-9 header plus the window's borders: all that shows when minimized.
+const MINIMIZED_HEIGHT = 38;
 const MIN_WIDTH = 360;
 const MIN_HEIGHT = 220;
 const DEFAULT_WIDTH = 640;
 const DEFAULT_HEIGHT = 400;
 
-function fitRect(rect: FloatingRect | null, viewport: { width: number; height: number }) {
+function fitRect(
+  rect: FloatingRect | null,
+  viewport: { width: number; height: number },
+  minimized: boolean,
+) {
   const width = Math.max(
     MIN_WIDTH,
     Math.min(rect?.width ?? DEFAULT_WIDTH, viewport.width - MARGIN * 2),
@@ -58,11 +65,12 @@ function fitRect(rect: FloatingRect | null, viewport: { width: number; height: n
   );
   const x = rect?.x ?? viewport.width - width - MARGIN * 2;
   const y = rect?.y ?? viewport.height - height - MARGIN * 2;
+  const shownHeight = minimized ? MINIMIZED_HEIGHT : height;
   return {
     width,
     height,
     x: Math.min(Math.max(x, MARGIN), Math.max(MARGIN, viewport.width - width - MARGIN)),
-    y: Math.min(Math.max(y, MARGIN), Math.max(MARGIN, viewport.height - 40)),
+    y: Math.min(Math.max(y, MARGIN), Math.max(MARGIN, viewport.height - shownHeight - MARGIN)),
   };
 }
 
@@ -154,12 +162,14 @@ function FloatingWorkspaceWindow({ environmentId }: { readonly environmentId: En
     Schema.Boolean,
   );
   const viewport = useViewportSize();
+  const macWindowButtonsVisible = useMacWindowButtonsVisible();
   const panelRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ dx: number; dy: number; width: number; height: number } | null>(null);
   const resizeRef = useRef<{ x: number; y: number; rect: FloatingRect } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
 
-  const rect = fitRect(store.rect, viewport);
+  const expanded = store.expanded && !store.minimized;
+  const rect = fitRect(store.rect, viewport, store.minimized);
   const readyRoot = folder.state.status === "ready" ? folder.state.root : null;
   const threadRef: ScopedThreadRef = { environmentId, threadId: FLOATING_THREAD_ID };
 
@@ -177,7 +187,7 @@ function FloatingWorkspaceWindow({ environmentId }: { readonly environmentId: En
   };
 
   const handleDragPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (store.expanded) return;
+    if (expanded) return;
     if ((event.target as HTMLElement).closest("button, input, a, [role=tab]")) return;
     dragRef.current = {
       dx: event.clientX - rect.x,
@@ -199,6 +209,7 @@ function FloatingWorkspaceWindow({ environmentId }: { readonly environmentId: En
           height: drag.height,
         },
         { width: window.innerWidth, height: window.innerHeight },
+        store.minimized,
       ),
     );
   };
@@ -235,14 +246,15 @@ function FloatingWorkspaceWindow({ environmentId }: { readonly environmentId: En
     <div
       aria-label={gt`Floating workspace`}
       className={cn(
-        "dialog-glass fixed z-[60] flex flex-col overflow-hidden rounded-xl border text-popover-foreground shadow-lg",
-        store.expanded && "inset-2",
+        // Electron hit-tests the title bar's drag region through this window without no-drag.
+        "dialog-glass fixed z-[60] flex flex-col overflow-hidden rounded-xl border text-popover-foreground shadow-lg [-webkit-app-region:no-drag]",
+        expanded && "inset-2",
       )}
       data-floating-workspace
       ref={panelRef}
       role="dialog"
       style={
-        store.expanded
+        expanded
           ? undefined
           : {
               left: rect.x,
@@ -255,17 +267,22 @@ function FloatingWorkspaceWindow({ environmentId }: { readonly environmentId: En
       <div
         className={cn(
           "flex h-9 shrink-0 touch-none select-none items-center gap-1 border-b border-border/70 pe-1 ps-2",
-          !store.expanded && "cursor-grab active:cursor-grabbing",
+          !expanded && "cursor-grab active:cursor-grabbing",
           store.minimized && "border-b-0",
         )}
         onDoubleClick={(event) => {
           if ((event.target as HTMLElement).closest("button, [role=tab]")) return;
-          store.setExpanded(!store.expanded);
+          store.setExpanded(!expanded);
         }}
         onPointerCancel={() => (dragRef.current = null)}
         onPointerDown={handleDragPointerDown}
         onPointerMove={handleDragPointerMove}
         onPointerUp={() => (dragRef.current = null)}
+        style={
+          expanded && macWindowButtonsVisible
+            ? { paddingLeft: `calc(var(--desktop-window-controls-inset, 90px) - ${MARGIN}px)` }
+            : undefined
+        }
       >
         <div className="flex min-w-0 items-center gap-0.5 overflow-x-auto" role="tablist">
           {store.tabs.map((tab) => {
@@ -331,12 +348,12 @@ function FloatingWorkspaceWindow({ environmentId }: { readonly environmentId: En
           <MinusIcon />
         </Button>
         <Button
-          aria-label={store.expanded ? gt`Exit full size` : gt`Expand to full size`}
-          onClick={() => store.setExpanded(!store.expanded)}
+          aria-label={expanded ? gt`Exit full size` : gt`Expand to full size`}
+          onClick={() => store.setExpanded(!expanded)}
           size="icon-xs"
           variant="ghost-muted"
         >
-          {store.expanded ? <Minimize2Icon /> : <Maximize2Icon />}
+          {expanded ? <Minimize2Icon /> : <Maximize2Icon />}
         </Button>
         <Button
           aria-label={gt`Close floating workspace`}
@@ -389,7 +406,7 @@ function FloatingWorkspaceWindow({ environmentId }: { readonly environmentId: En
           </div>
         ) : null}
       </div>
-      {store.expanded || store.minimized ? null : (
+      {expanded || store.minimized ? null : (
         <div
           aria-hidden
           className="absolute bottom-0 right-0 z-10 size-4 cursor-se-resize touch-none"
