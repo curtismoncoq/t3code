@@ -23509,5 +23509,18 @@
         "other": [["count"], " pasos"]
       }
     ]
-  ]
+  ],
+  "2545baa2a4b0a7ce": "Mostrar u ocultar el espacio de trabajo flotante",
+  "150dcd593cddea36": "No se pudo crear la carpeta del espacio de trabajo flotante.",
+  "e358b081ade12710": "Este servidor no admite el espacio de trabajo flotante.",
+  "260e611db5fa4880": "Espacio de trabajo flotante",
+  "329acdd246ca9510": ["Cerrar terminal ", ["number"]],
+  "38cff4f1fa314e4a": "Restaurar",
+  "0c03164f7ad43ad4": "Minimizar",
+  "cafe1b37e0900e8b": "Salir del tamaño completo",
+  "28cd1b9141bd07f7": "Expandir a tamaño completo",
+  "45f1f7c7b06116d3": "Cerrar el espacio de trabajo flotante",
+  "b0e84e35de44a0c3": "Terminal",
+  "8962efd85be77cd3": "Nueva terminal",
+  "e4484794cec3dab4": "Espacio de trabajo flotante: Mostrar u ocultar"
 }

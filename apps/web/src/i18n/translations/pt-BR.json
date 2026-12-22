@@ -23518,5 +23518,18 @@
         "other": [["count"], " etapas"]
       }
     ]
-  ]
+  ],
+  "2545baa2a4b0a7ce": "Mostrar ou ocultar o espaço de trabalho flutuante",
+  "150dcd593cddea36": "Não foi possível criar a pasta do espaço de trabalho flutuante.",
+  "e358b081ade12710": "Este servidor não oferece suporte ao espaço de trabalho flutuante.",
+  "260e611db5fa4880": "Espaço de trabalho flutuante",
+  "329acdd246ca9510": ["Fechar terminal ", ["number"]],
+  "38cff4f1fa314e4a": "Restaurar",
+  "0c03164f7ad43ad4": "Minimizar",
+  "cafe1b37e0900e8b": "Sair do tamanho total",
+  "28cd1b9141bd07f7": "Expandir para o tamanho total",
+  "45f1f7c7b06116d3": "Fechar o espaço de trabalho flutuante",
+  "b0e84e35de44a0c3": "Terminal",
+  "8962efd85be77cd3": "Novo terminal",
+  "e4484794cec3dab4": "Espaço de trabalho flutuante: Mostrar ou ocultar"
 }

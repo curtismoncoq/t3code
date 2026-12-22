@@ -10,7 +10,7 @@ import { v2Project, v2ShellSnapshot } from "./orchestrationV2TestFixtures.ts";
 const environmentId = EnvironmentId.make("local");
 const remoteEnvironmentId = EnvironmentId.make("remote");
 
-function makeHarness(withConfig = true) {
+function makeHarness(withConfig = true, extraProjects: (typeof v2Project)[] = []) {
   const snapshotAtom = Atom.family((_environmentId: EnvironmentId) =>
     Atom.make({
       ...v2ShellSnapshot,
@@ -22,11 +22,15 @@ function makeHarness(withConfig = true) {
           id: ProjectId.make("ordinary"),
           workspaceRoot: "/repo",
         },
+        ...extraProjects,
       ],
     }),
   );
   const configAtom = Atom.family((_environmentId: EnvironmentId) =>
-    Atom.make<(Pick<ServerConfig, "scratchWorkspaceRoot"> & { revision?: number }) | null>(null),
+    Atom.make<
+      | (Pick<ServerConfig, "scratchWorkspaceRoot" | "newProjectsRoot"> & { revision?: number })
+      | null
+    >(null),
   );
   const catalogValueAtom = Atom.make({
     isReady: true,
@@ -88,6 +92,31 @@ describe("project scratch identity", () => {
 
       registry.set(configAtom(environmentId), null);
       expect(registry.get(projects.projectsAtom).every((project) => !project.isScratch)).toBe(true);
+    } finally {
+      registry.dispose();
+    }
+  });
+});
+
+describe("floating workspace project", () => {
+  it("is left out of project lists but still resolves by id", () => {
+    const floatingId = ProjectId.make("floating");
+    const { registry, projects, configAtom } = makeHarness(true, [
+      { ...v2Project, id: floatingId, workspaceRoot: "/home/t3/floating-workspace" },
+    ]);
+    const listedIds = () =>
+      registry
+        .get(projects.projectsAtom)
+        .filter((project) => project.environmentId === environmentId)
+        .map((project) => project.id);
+    try {
+      expect(listedIds()).toContain(floatingId);
+      registry.set(configAtom(environmentId), { newProjectsRoot: "/home/t3/projects" });
+      expect(listedIds()).not.toContain(floatingId);
+      expect(listedIds()).toContain(ProjectId.make("ordinary"));
+      expect(registry.get(projects.projectAtom({ environmentId, projectId: floatingId }))?.id).toBe(
+        floatingId,
+      );
     } finally {
       registry.dispose();
     }

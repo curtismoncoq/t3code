@@ -23580,5 +23580,18 @@
         "other": [["count"], " Schritte"]
       }
     ]
-  ]
+  ],
+  "2545baa2a4b0a7ce": "Schwebenden Arbeitsbereich ein-/ausblenden",
+  "150dcd593cddea36": "Der Ordner für den schwebenden Arbeitsbereich konnte nicht erstellt werden.",
+  "e358b081ade12710": "Dieser Server unterstützt den schwebenden Arbeitsbereich nicht.",
+  "260e611db5fa4880": "Schwebender Arbeitsbereich",
+  "329acdd246ca9510": ["Terminal ", ["number"], " schließen"],
+  "38cff4f1fa314e4a": "Wiederherstellen",
+  "0c03164f7ad43ad4": "Minimieren",
+  "cafe1b37e0900e8b": "Vollbild verlassen",
+  "28cd1b9141bd07f7": "Auf volle Größe erweitern",
+  "45f1f7c7b06116d3": "Schwebenden Arbeitsbereich schließen",
+  "b0e84e35de44a0c3": "Terminal",
+  "8962efd85be77cd3": "Neues Terminal",
+  "e4484794cec3dab4": "Schwebender Arbeitsbereich: Ein-/Ausblenden"
 }

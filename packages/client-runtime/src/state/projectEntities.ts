@@ -10,7 +10,7 @@ import { Atom } from "effect/reactivity";
 
 import type { EnvironmentProject } from "./models.ts";
 import { scopeProject } from "./models.ts";
-import { isScratchProject } from "./projects.ts";
+import { isFloatingWorkspaceProject, isScratchProject } from "./projects.ts";
 import { type EnvironmentCatalogState, enabledEnvironmentIds } from "./connections.ts";
 import { arrayElementsEqual, parseProjectKey, projectKey, projectRefsEqual } from "./entities.ts";
 
@@ -24,7 +24,7 @@ export function createEnvironmentProjectAtoms(input: {
   ) => Atom.Atom<OrchestrationV2ShellSnapshot | null>;
   readonly serverConfigValueAtom?: (
     environmentId: EnvironmentId,
-  ) => Atom.Atom<Pick<ServerConfig, "scratchWorkspaceRoot"> | null>;
+  ) => Atom.Atom<Pick<ServerConfig, "scratchWorkspaceRoot" | "newProjectsRoot"> | null>;
 }) {
   const environmentProjectsAtom = Atom.family((environmentId: EnvironmentId) =>
     Atom.make(
@@ -46,10 +46,15 @@ export function createEnvironmentProjectAtoms(input: {
   const environmentProjectRefsAtom = Atom.family((environmentId: EnvironmentId) => {
     let previous: ReadonlyArray<ScopedProjectRef> = [];
     return Atom.make((get) => {
-      const next = get(environmentProjectsAtom(environmentId)).map((project) => ({
-        environmentId,
-        projectId: project.id,
-      }));
+      const newProjectsRoot = input.serverConfigValueAtom
+        ? get(input.serverConfigValueAtom(environmentId))?.newProjectsRoot
+        : null;
+      // The floating workspace's project backs desktop overlay tabs and is never listed.
+      const next = get(environmentProjectsAtom(environmentId)).flatMap((project) =>
+        isFloatingWorkspaceProject(project, newProjectsRoot)
+          ? []
+          : [{ environmentId, projectId: project.id }],
+      );
       if (projectRefsEqual(previous, next)) {
         return previous;
       }
