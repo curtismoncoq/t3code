@@ -229,6 +229,8 @@ function FloatingWorkspaceWindow({ environmentId }: { readonly environmentId: En
 
   const handleDragPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (expanded) return;
+    // React also bubbles presses from the "+" menu, which is outside this element in the page.
+    if (!event.currentTarget.contains(event.target as Node)) return;
     if ((event.target as HTMLElement).closest("button, input, a, [role=tab]")) return;
     dragRef.current = {
       dx: event.clientX - rect.x,
@@ -314,6 +316,7 @@ function FloatingWorkspaceWindow({ environmentId }: { readonly environmentId: En
           !expanded && "cursor-grab active:cursor-grabbing",
         )}
         onDoubleClick={(event) => {
+          if (!event.currentTarget.contains(event.target as Node)) return;
           if ((event.target as HTMLElement).closest("button, [role=tab]")) return;
           store.setExpanded(!expanded);
         }}
