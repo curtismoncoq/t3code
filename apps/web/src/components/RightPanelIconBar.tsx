@@ -1,6 +1,7 @@
 import { msg, useGT, useMessages } from "gt-react";
 import { FileDiff, Files, LayoutGrid, MessagesSquare } from "lucide-react";
 
+import { IssueGlyph } from "~/components/issue/issuePresentation";
 import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
 import { Button } from "~/components/ui/button";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
@@ -21,6 +22,11 @@ export const RIGHT_PANEL_ICONS = [
   { icon: "files", label: msg("Files"), Glyph: Files },
   { icon: "diff", label: msg("Diff"), Glyph: FileDiff },
   { icon: "pull-request", label: msg("Pull request"), Glyph: PullRequestGlyph.pullRequest },
+  {
+    icon: "issues",
+    label: msg({ context: "sidebar link to the list of issues" })`Issues`,
+    Glyph: IssueGlyph.issue,
+  },
   { icon: "linked-items", label: msg("Linked items"), Glyph: PullRequestGlyph.link },
   { icon: "side-chat", label: msg("Side chat"), Glyph: MessagesSquare },
   {

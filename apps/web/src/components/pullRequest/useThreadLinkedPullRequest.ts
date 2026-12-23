@@ -41,19 +41,23 @@ export function useThreadLinkedPullRequest(input: {
   });
   const persistedStatus = useLinkedThreadPullRequest(input.environmentId, persisted);
   const detected = gitStatus?.pr;
-  const replacement: ThreadLinkedPullRequest | null =
-    persisted === null ||
-    (persistedStatus?.pr.state !== "merged" && persistedStatus?.pr.state !== "closed") ||
+  const openOnBranch: ThreadLinkedPullRequest | null =
     gitStatus?.refName !== threadBranch ||
     detected?.state !== "open" ||
     detected.headRef !== threadBranch ||
     projectId === null ||
-    projectRepository === null ||
-    (persisted.projectId === projectId &&
-      persisted.repository.toLowerCase() === projectRepository.toLowerCase() &&
-      persisted.number === detected.number)
+    projectRepository === null
       ? null
       : { projectId, repository: projectRepository, number: detected.number, url: detected.url };
+  const replacement =
+    persisted === null ||
+    openOnBranch === null ||
+    (persistedStatus?.pr.state !== "merged" && persistedStatus?.pr.state !== "closed") ||
+    (persisted.projectId === openOnBranch.projectId &&
+      persisted.repository.toLowerCase() === openOnBranch.repository.toLowerCase() &&
+      persisted.number === openOnBranch.number)
+      ? null
+      : openOnBranch;
 
   const relinkKeysRef = useRef(new Map<string, string>());
   const relinkWriteRef = useRef(Promise.resolve());
@@ -111,5 +115,6 @@ export function useThreadLinkedPullRequest(input: {
     linked,
     linkedKey: linked ? JSON.stringify([linked.projectId, linked.repository, linked.number]) : null,
     hasDetail: persisted !== null,
+    openOnBranch,
   };
 }

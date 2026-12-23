@@ -6,7 +6,7 @@ import {
   selectActiveRightPanelSurface,
   selectThreadRightPanelState,
   pullRequestSurface,
-  showsLinkedItemsList,
+  showsIconList,
   useRightPanelStore,
   withPullRequestUrlHost,
 } from "../rightPanelStore";
@@ -18,11 +18,7 @@ import {
   shouldOpenProactivePullRequest,
   shouldOpenProactiveSubagents,
   shouldOpenProactiveTurnDiff,
-  shouldRetargetThreadPullRequestPanel,
 } from "../components/ChatView.logic";
-
-// Settings and drafts unmount ChatView; remember links until the page reloads.
-const observedThreadPullRequests = new Map<string, ThreadLinkedPullRequest | null>();
 
 /**
  * Opens the right panel on its own when there is something new to look at:
@@ -41,7 +37,8 @@ export function useProactivePanels(input: {
   readonly latestRunSettled: boolean;
   readonly turnDiffSummaries: ReadonlyArray<TurnDiffSummary>;
   readonly isGitRepo: boolean | undefined;
-  readonly linkedPullRequest: ThreadLinkedPullRequest | null;
+  /** What the Pull request icon shows. */
+  readonly pullRequestPanelTarget: ThreadLinkedPullRequest | null;
   readonly hasLinkedPullRequestDetail: boolean;
   readonly pullRequestsKey: string | null;
   readonly pullRequestsCapabilityKnown: boolean;
@@ -63,7 +60,7 @@ export function useProactivePanels(input: {
     latestRunSettled,
     turnDiffSummaries,
     isGitRepo,
-    linkedPullRequest: linkedThreadPullRequest,
+    pullRequestPanelTarget,
     hasLinkedPullRequestDetail,
     pullRequestsKey: proactivePullRequestsKey,
     pullRequestsCapabilityKnown,
@@ -100,23 +97,21 @@ export function useProactivePanels(input: {
       userActionRevision,
     } = observation;
     const openSurface = selectActiveRightPanelSurface(panels.byThreadKey, threadRef);
-    const previousPullRequest = observedThreadPullRequests.get(threadKey) ?? null;
-    // A missing link during loading must not erase the last observed one.
-    if (linkedThreadPullRequest !== null || !threadDetailLoading) {
-      observedThreadPullRequests.set(threadKey, linkedThreadPullRequest);
-    }
-    const followSelectedPullRequest = shouldRetargetThreadPullRequestPanel(
-      previousPullRequest,
-      linkedThreadPullRequest,
-      openSurface,
-    );
-    // Following the selected linked PR does not open an unrelated panel, so it
-    // remains available with proactive panels off. It still respects a later choice.
-    if (followSelectedPullRequest && linkedThreadPullRequest !== null) {
+    const ownPullRequest =
+      pullRequestPanelTarget &&
+      pullRequestSurface({ ...withPullRequestUrlHost(pullRequestPanelTarget), own: true });
+    const followSelectedPullRequest =
+      ownPullRequest !== null &&
+      openSurface?.kind === "pull-request" &&
+      openSurface.own === true &&
+      openSurface.id !== ownPullRequest.id;
+    // The icon stands for the thread's current PR, so its open view follows even with proactive
+    // panels off or after the user chose it.
+    if (followSelectedPullRequest) {
       panels.openProactive(
         threadRef,
-        pullRequestSurface({ ...withPullRequestUrlHost(linkedThreadPullRequest), own: true }),
-        userActionRevision,
+        ownPullRequest,
+        panels.getUserActionRevision(threadRef),
         true,
       );
     }
@@ -162,7 +157,7 @@ export function useProactivePanels(input: {
         activeSubagentsKey: proactiveActiveSubagentsKey,
         panelIsOpen:
           openSurface !== null ||
-          showsLinkedItemsList(selectThreadRightPanelState(panels.byThreadKey, threadRef)),
+          showsIconList(selectThreadRightPanelState(panels.byThreadKey, threadRef)),
         observedUserActionRevision: userActionRevision,
         currentUserActionRevision: panels.getUserActionRevision(threadRef),
       });
@@ -189,16 +184,8 @@ export function useProactivePanels(input: {
           { kind: "linked-items", key: proactivePullRequestsKey },
           userActionRevision,
         );
-      } else if (
-        !followSelectedPullRequest &&
-        supportsPullRequests &&
-        linkedThreadPullRequest !== null
-      ) {
-        openedProactive = panels.openProactive(
-          threadRef,
-          pullRequestSurface({ ...withPullRequestUrlHost(linkedThreadPullRequest), own: true }),
-          userActionRevision,
-        );
+      } else if (!followSelectedPullRequest && supportsPullRequests && ownPullRequest !== null) {
+        openedProactive = panels.openProactive(threadRef, ownPullRequest, userActionRevision);
       }
     }
     if (threadDetailLoading) return;
@@ -260,7 +247,7 @@ export function useProactivePanels(input: {
     hasLinkedPullRequestDetail,
     isGitRepo,
     latestRunSettled,
-    linkedThreadPullRequest,
+    pullRequestPanelTarget,
     onDiffPanelOpen,
     proactivePanelsEnabledSetting,
     proactivePullRequestsKey,

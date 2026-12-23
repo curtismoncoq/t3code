@@ -61,7 +61,7 @@ interface RightPanelActionsInput {
   readonly activeRightPanelSurface: RightPanelSurface | null;
   readonly activePreviewState: ThreadPreviewState;
   readonly serverSettings: ServerSettings | null;
-  /** The pull request of the thread's branch. Linked ones belong to Linked items. */
+  /** What the Pull request icon shows; see `threadPullRequestPanelTarget`. */
   readonly pullRequestPanelTarget: ThreadLinkedPullRequest | null;
   readonly threadPanelPresentation: ThreadPanelPresentation;
   readonly isServerThread: boolean;
@@ -297,10 +297,10 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     if (icon === "files" && activeProject) return addFilesSurface();
     if (icon === "pull-request" && supportsPullRequests && pullRequestPanelTarget !== null)
       return addPullRequestSurface();
-    // From an open linked item, Linked items leads back to the list.
-    if (icon === "linked-items" && panel.activeIcon === "linked-items")
-      return addPullRequestsSurface();
-    // The branch may have had a pull request earlier, and its surface is kept.
+    // From an open tab, an icon with a list leads back to it.
+    if (icon === "linked-items" && panel.activeIcon === icon) return addPullRequestsSurface();
+    if (icon === "issues" && panel.activeIcon === icon) return store.showIssues(activeThreadRef);
+    // The thread may have had a pull request earlier, and its surface is kept.
     const outdated = icon === "pull-request" && pullRequestPanelTarget === null;
     if (surface && !outdated) return activateRightPanelSurface(surface);
     if (icon === "diff" && diffAvailable) return addDiffSurface();

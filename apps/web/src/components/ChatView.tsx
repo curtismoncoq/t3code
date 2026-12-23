@@ -225,7 +225,7 @@ import {
   bindGroupPanelLayout,
   selectThreadPanelOpen,
   selectThreadRightPanelState,
-  showsLinkedItemsList,
+  showsIconList,
   withoutConversationSurfaces,
   useRightPanelStore,
   withPullRequestUrlHost,
@@ -414,6 +414,7 @@ import {
   shouldShowThreadErrorBanner,
 } from "./chat/ThreadErrorBanner";
 import { QueuedRunsControl, type QueuedRunsControlHandle } from "./chat/QueuedRunsControl";
+import { threadPullRequestPanelTarget } from "./pullRequest/pullRequestDetail.logic";
 import { useThreadLinkedPullRequest } from "./pullRequest/useThreadLinkedPullRequest";
 import { useProactivePanels } from "../hooks/useProactivePanels";
 import { useIncrementalTimelineEntries } from "../hooks/useIncrementalTimelineEntries";
@@ -2487,6 +2488,7 @@ export default function ChatView(props: ChatViewProps) {
     linked: linkedThreadPullRequest,
     linkedKey: linkedThreadPullRequestKey,
     hasDetail: hasLinkedPullRequestDetail,
+    openOnBranch: openBranchPullRequest,
   } = useThreadLinkedPullRequest({
     serverThreadRef: isServerThread ? activeThreadRef : null,
     environmentId: activeThreadRef?.environmentId ?? null,
@@ -2498,6 +2500,20 @@ export default function ChatView(props: ChatViewProps) {
     threadBranch: activeThread?.branch ?? null,
     gitStatus: gitStatusQuery.data ?? null,
   });
+  const branchPullRequest =
+    openBranchPullRequest ??
+    activeThreadShell?.branchPullRequest ??
+    activeThread?.branchPullRequest ??
+    null;
+  const pullRequestPanelTarget = activeThread
+    ? threadPullRequestPanelTarget({
+        projectId: activeThread.projectId,
+        pullRequests: (activeThreadShell ?? activeThread).pullRequests ?? [],
+        linkedPullRequest: linkedThreadPullRequest,
+        openBranchPullRequest,
+        branchPullRequest,
+      })
+    : null;
   const proactivePullRequestsKey = pullRequestsSurfaceAvailable
     ? JSON.stringify(
         visiblePullRequests.map((link) => [link.host, link.repository, link.number]).sort(),
@@ -2514,7 +2530,7 @@ export default function ChatView(props: ChatViewProps) {
     latestRunSettled,
     turnDiffSummaries,
     isGitRepo: gitStatusQuery.data?.isRepo,
-    linkedPullRequest: linkedThreadPullRequest,
+    pullRequestPanelTarget,
     hasLinkedPullRequestDetail,
     pullRequestsKey: proactivePullRequestsKey,
     pullRequestsCapabilityKnown,
@@ -2880,8 +2896,6 @@ export default function ChatView(props: ChatViewProps) {
     void copyActiveReference(target, { notifySuccess: true });
   };
   const copyActiveThreadReferenceStable = useStableCallback(copyActiveThreadReference);
-  const pullRequestPanelTarget =
-    activeThreadShell?.branchPullRequest ?? activeThread?.branchPullRequest ?? null;
   const {
     activateRightPanelSurfaceStable,
     addDeviceSurfaceStable,
@@ -3315,7 +3329,7 @@ export default function ChatView(props: ChatViewProps) {
   const closeActiveRightPanelSurfaceStable = useStableCallback(() => {
     if (rightPanelTabsRef.current?.closeSelectedTabs()) return;
     if (activeRightPanelSurface) closeRightPanelSurface(activeRightPanelSurface);
-    else if (showsLinkedItemsList(rightPanelState)) closePreviewPanelStable();
+    else if (showsIconList(rightPanelState)) closePreviewPanelStable();
   });
 
   useChatShortcuts({
@@ -3380,7 +3394,7 @@ export default function ChatView(props: ChatViewProps) {
           if (!event.repeat) closeMainTabRef.current();
           return;
         }
-        if (!activeRightPanelSurface && !showsLinkedItemsList(rightPanelState)) return false;
+        if (!activeRightPanelSurface && !showsIconList(rightPanelState)) return false;
         if (!event.repeat) closeActiveRightPanelSurfaceStable();
       },
       "thread.copyReference": ({ event }) => {
@@ -4053,7 +4067,7 @@ export default function ChatView(props: ChatViewProps) {
         projectId: activeThread.projectId,
         pullRequests: visiblePullRequests,
         linkedPullRequest: linkedThreadPullRequest,
-        branchPullRequest: activeThreadShell?.branchPullRequest ?? activeThread.branchPullRequest,
+        branchPullRequest,
         onBack:
           pullRequestsSurfaceAvailable && visiblePullRequestCount > 1
             ? addPullRequestsSurfaceStable

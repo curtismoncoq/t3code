@@ -661,6 +661,19 @@ describe("rightPanelStore", () => {
     expect(state()).toMatchObject({ ...list, surfaces: [{ id: firstId }, { id: "diff" }] });
   });
 
+  it("keeps issues opened from the Issues list apart from linked ones", () => {
+    const store = useRightPanelStore.getState();
+    const state = () =>
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA);
+    const issue = { projectId: "p", tracker: "github", scope: "o/r", key: "1" };
+
+    store.openIssue(refA, issue);
+    store.openIssue(refA, { ...issue, listed: true });
+    expect(state()).toMatchObject({ activeIcon: "issues", surfaces: [{}, { listed: true }] });
+    store.closeSurface(refA, state().activeSurfaceId!);
+    expect(state()).toMatchObject({ isOpen: true, activeIcon: "issues", activeSurfaceId: null });
+  });
+
   it("keeps the thread's own pull request apart from linked ones", () => {
     const store = useRightPanelStore.getState();
     const state = () =>

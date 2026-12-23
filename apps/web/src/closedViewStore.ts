@@ -134,6 +134,7 @@ const isClosedViewEntry = (entry: unknown): entry is ClosedViewEntry => {
         typeof surface.tracker === "string" &&
         typeof surface.scope === "string" &&
         typeof surface.key === "string" &&
+        (surface.listed === undefined || surface.listed === true) &&
         (surface.environmentId === undefined || typeof surface.environmentId === "string") &&
         (surface.host === undefined || typeof surface.host === "string") &&
         (surface.url === undefined || typeof surface.url === "string")
