@@ -15,7 +15,7 @@ import { PierreEntryIcon } from "./PierreEntryIcon";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { useTheme } from "~/hooks/useTheme";
 import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
-import { m } from "~/i18n/messages";
+import type { MessageResolver } from "~/i18n/messages";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { formatFilePathForClipboard } from "@t3tools/client-runtime/media-actions";
 import { resolveWorkspaceFilePath } from "@t3tools/shared/path";
@@ -34,7 +34,7 @@ import {
   AuthPreviewOperateScope,
   AuthTerminalReadScope,
   AuthOrchestrationOperateScope,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/auth";
 import { useClosedViewStore } from "~/closedViewStore";
 import { contextMenuSourceOf, openContextMenuFromKeyboard } from "~/contextMenuSource";
 import { isElectron } from "~/env";
@@ -52,7 +52,7 @@ import {
   hasUnseenCompletion,
   resolveThreadListRowStatus,
 } from "@t3tools/client-runtime/state/thread-status";
-import { msg, useGT } from "gt-react";
+import { msg, useGT, useMessages } from "gt-react";
 import { BotIcon, PinIcon, TerminalIcon } from "lucide-react";
 import {
   use,
@@ -340,7 +340,7 @@ function FileLabel({
   );
 }
 
-function copyFilePath(file: MainFile, thread: ThreadShell) {
+function copyFilePath(file: MainFile, thread: ThreadShell, m: MessageResolver) {
   const cwd =
     thread.worktreePath ??
     readProject(scopeProjectRef(thread.environmentId, thread.projectId))?.workspaceRoot;
@@ -380,6 +380,7 @@ export function ThreadTabs({
   onRename: (title: string, target: ThreadShell) => void;
 }) {
   const gt = useGT();
+  const messages = useMessages();
   const navigate = useNavigate();
   const pane = use(ThreadPaneContext);
   const source = draftSource ?? thread;
@@ -683,7 +684,7 @@ export function ThreadTabs({
         useMainFiles.getState().keep(key);
         break;
       case "copy-path":
-        if (member.file) copyFilePath(member.file, member.thread);
+        if (member.file) copyFilePath(member.file, member.thread, messages);
         break;
       case "browser-panel": {
         if (

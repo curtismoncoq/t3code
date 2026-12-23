@@ -1,4 +1,4 @@
-import { useAtom } from "@effect/atom-react";
+import { useAtom, useAtomValue } from "@effect/atom-react";
 import {
   applyIssueContinuations,
   groupIssues,
@@ -12,16 +12,16 @@ import {
 } from "@t3tools/client-runtime/issue-list";
 import { issueTrackerDetailText } from "@t3tools/client-runtime/state/issue-trackers";
 import { issueEntryKey } from "@t3tools/client-runtime/state/issues";
+import { leftOutEnvironmentIds } from "@t3tools/client-runtime/state/workspace";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import type {
-  EnvironmentId,
   IssueInvolvement,
   IssueListCursors,
   IssueListInput,
   IssueListSort,
   IssueListState,
   IssueTrackerSummary,
-  ProjectId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/issue";
 import {
   ArrowDownUpIcon,
   AtSignIcon,
@@ -34,7 +34,7 @@ import {
   UserCheckIcon,
   UsersIcon,
 } from "lucide-react";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { msg, T, useGT, useMessages, Var, plural, part } from "gt-react";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
@@ -50,7 +50,7 @@ import {
   PullRequestSearchInput,
   type PullRequestFilterOption,
 } from "~/components/pullRequest/PullRequestListFilters";
-import { m, type MessageResolver, type Unresolved } from "~/i18n/messages";
+import { type MessageResolver, type Unresolved } from "~/i18n/messages";
 import { resolveFilterOptions } from "../pullRequest/pullRequestListOptions";
 import { IssueFiltersMenu } from "./IssueListFilterPickers";
 import { issueFilterProjects, issueListTargets, issueProjectKeys } from "./issuesSearch.logic";
@@ -75,6 +75,7 @@ import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime"
 import { useProjects } from "~/state/entities";
 import { useEnvironments, useIssuesSupported } from "~/state/environments";
 import { issueEnvironment, useIssueList } from "~/state/issues";
+import { environmentSummaries } from "~/state/presentation";
 import { useDebouncedValue } from "~/state/queries";
 
 const STATE_TABS = [
@@ -185,7 +186,7 @@ export function useIssueListing(
   const everyProjectHidden =
     filterProjects.length > 0 &&
     filterProjects.every((project) => hiddenProjects.has(pullRequestProjectKey(project)));
-  const targets = everyProjectHidden
+  const eligibleTargets = everyProjectHidden
     ? []
     : issueListTargets(
         capableEnvironments.map((e) => e.environmentId),
@@ -193,7 +194,28 @@ export function useIssueListing(
         project === undefined ? search.hideProjects : undefined,
         listInput,
       );
-  const list = useIssueList(targets);
+  const connections = useAtomValue(environmentSummaries.environmentsAtom);
+  const targetIds = new Set(eligibleTargets.map((target) => target.environmentId));
+  const leftOut = leftOutEnvironmentIds(
+    connections.filter((connection) => targetIds.has(connection.environmentId)),
+  );
+  const targets = eligibleTargets.filter((target) => !leftOut.has(target.environmentId));
+  const read = useIssueList(targets);
+  // A saved list settles while its machine connects. It counts as loading then, as without one, but
+  // not once connecting has failed before the first answer: a machine that is down holds up no other.
+  const list = {
+    ...read,
+    isPending:
+      read.isPending ||
+      read.answers.some(([environmentId, answer]) =>
+        connections.some(
+          (each) =>
+            each.environmentId === environmentId &&
+            (each.connectionState === "connecting" || each.connectionState === "reconnecting") &&
+            (each.connectionError === null || !("saved" in answer)),
+        ),
+      ),
+  };
   // Refreshing a list still loading would cancel it and start over, losing the scopes already read.
   useLiveRefresh(
     () => {
@@ -206,25 +228,30 @@ export function useIssueListing(
     Atom.make<ReadonlyMap<EnvironmentId, HeldIssuePage>>(new Map()),
   );
   const [pages, setPages] = useAtom(pagesAtom);
-  const listKey = JSON.stringify(targets);
-  const held = holdIssuePages(list.answers, pages, listKey);
-  const activeListKey = useRef<string | null>(null);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Tracks which listing is mounted when a continuation settles.
+  // A peer joining or leaving does not change the pages loaded for this machine.
+  const keys = new Map(
+    targets.map(({ environmentId, input }) => [environmentId, JSON.stringify(input)] as const),
+  );
+  const held = holdIssuePages(list.answers, pages, keys);
+  const activeList = useRef<{ keys: typeof keys; readAnswers: typeof list.readAnswers } | null>(
+    null,
+  );
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Read the mounted targets and their latest answers when a continuation settles.
   useLayoutEffect(() => {
-    activeListKey.current = listKey;
+    activeList.current = { keys, readAnswers: list.readAnswers };
     return () => {
-      activeListKey.current = null;
+      activeList.current = null;
     };
-  }, [listKey]);
+  });
   const loadPage = useAtomCommand(issueEnvironment.listPage, { reportFailure: false });
   const readPage = async (environmentId: EnvironmentId, cursors: IssueListCursors) => {
     const input = targets.find((target) => target.environmentId === environmentId)?.input;
-    if (!input) return { failure: m(msg("The next page failed.")) };
+    if (!input) return { failure: resolve(msg("The next page failed.")) };
     const result = await loadPage({ environmentId, input: { ...input, cursors } });
     if (result._tag !== "Failure") return result.value;
     const failure = squashAtomCommandFailure(result);
     return {
-      failure: failure instanceof Error ? failure.message : m(msg("The next page failed.")),
+      failure: failure instanceof Error ? failure.message : resolve(msg("The next page failed.")),
     };
   };
   const [rereadPages] = useState(createIssuePageRereader);
@@ -244,9 +271,10 @@ export function useIssueListing(
     setLoadingMore(`${environmentId} ${host}`);
     const result = await readPage(environmentId, cursors);
     setLoadingMore(null);
-    if (activeListKey.current !== listKey) return;
+    const active = activeList.current;
+    if (active?.keys.get(environmentId) !== page.list) return;
     setPages((current) =>
-      applyIssueContinuations(current, list.readAnswers(), listKey, [
+      applyIssueContinuations(current, active.readAnswers(), active.keys, [
         { environmentId, page, result, cursors },
       ]),
     );
@@ -327,15 +355,18 @@ export function useIssueListing(
 export function IssueList(props: {
   listing: ReturnType<typeof useIssueListing>;
   search: IssueListPreferences;
-  onSearch: (patch: {
-    [Key in keyof IssueListPreferences]?: IssueListPreferences[Key] | undefined;
-  }) => void;
+  onSearch: (
+    patch: { [Key in keyof IssueListPreferences]?: IssueListPreferences[Key] | undefined },
+    options?: { readonly replace: boolean },
+  ) => void;
   selected?: IssueRowTarget | null | undefined;
   onSelect: (entry: IssueRowTarget) => void;
 }) {
   const gt = useGT();
   const resolve = useMessages();
   const { search, onSearch } = props;
+  // Typing must not add a history entry per character.
+  const onQuery = (q: string) => onSearch({ q: q || undefined }, { replace: true });
   const {
     capableEnvironments,
     debouncedQuery,
@@ -357,7 +388,9 @@ export function IssueList(props: {
       group.rows.some(
         (row) =>
           row.environmentId === target.environmentId &&
-          issueEntryKey(row) === issueEntryKey(target),
+          issueEntryKey(row) === issueEntryKey(target) &&
+          // The issue of a saved row can be closed since, so the row loads nothing ahead.
+          !("saved" in (held.get(row.environmentId)?.answer ?? {})),
       ),
     ),
   );
@@ -366,13 +399,16 @@ export function IssueList(props: {
 
   const listBody: ReactNode = !issuesSupported ? (
     <PullRequestsUnavailableState
+      icon={<IssueGlyph.issue />}
       title={gt`Issues unavailable`}
       error={gt`Update this environment's T3 Code server to browse issues.`}
     />
-  ) : noneAnswered && list.isPending ? (
-    <PullRequestListGhost />
+  ) : noneAnswered && list.awaitingFirstAnswer ? (
+    <PullRequestListGhost ariaLabel={gt`Loading issues`} />
   ) : noneAnswered && list.error ? (
     <PullRequestsUnavailableState
+      icon={<IssueGlyph.issue />}
+      title={gt`Could not load issues`}
       error={list.error}
       onRetry={list.retry}
       refreshing={list.isPending}
@@ -528,8 +564,8 @@ export function IssueList(props: {
             busy={
               (search.q ?? "") !== debouncedQuery || (debouncedQuery.length > 0 && list.isPending)
             }
-            onChange={(q) => onSearch({ q: q || undefined })}
-            onSubmit={(q) => onSearch({ q: q || undefined })}
+            onChange={onQuery}
+            onSubmit={onQuery}
           />
         </div>
         <PullRequestCompactFilterMenu

@@ -1,10 +1,10 @@
 import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { resolveWorkspaceFilePath } from "@t3tools/shared/path";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
-import { readSheetLayout } from "./hooks/useRightPanelSheetLayout";
+import { readRightPanelSheetLayout } from "./hooks/useRightPanelSheetLayout";
 import { resolveStorage } from "./lib/storage";
 import { randomUUID } from "./lib/utils";
 import { requestWorkspaceFocus } from "./lib/workspaceFocus";
@@ -41,6 +41,7 @@ interface MainFiles {
   put: (tab: MainFile) => void;
   remove: (keys: readonly string[]) => void;
   keep: (key: string) => void;
+  settleReveal: (key: string) => void;
   setPending: (key: string, pending: boolean) => void;
   refresh: () => void;
 }
@@ -66,6 +67,10 @@ export const useMainFiles = create<MainFiles>()(
       keep: (key) => {
         const tab = get().tabs[key];
         if (tab?.preview) get().put({ ...tab, preview: false });
+      },
+      settleReveal: (key) => {
+        const tab = get().tabs[key];
+        if (tab && tab.revealLine !== null) get().put({ ...tab, revealLine: null });
       },
       setPending: (key, pending) => {
         if (!get().tabs[key] || get().pending.has(key) === pending) return;
@@ -184,7 +189,7 @@ export function openMainFile(
   // The tab shows beside the panel, so a panel that covers the main view gives way.
   panels.setMaximized(host, false);
   const view = threadPopoutWindow(host) ?? window;
-  if (readSheetLayout(view)) panels.close(host);
+  if (readRightPanelSheetLayout(view)) panels.close(host);
   const owner = scopedThreadKey(host);
   const key = showMainFile(owner, (paneKeys) =>
     placeMainFile(owner, { path: ownerPath, attachment }, options, paneKeys),

@@ -1,10 +1,10 @@
 import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type {
-  EnvironmentId,
   OrchestrationV2ContextUsage,
   OrchestrationV2ContextUsageCategory,
   OrchestrationV2GetContextUsageInput,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 import { useGT } from "gt-react";
 import { useId } from "react";
 

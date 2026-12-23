@@ -1,4 +1,5 @@
 import { preloadChunk } from "../../lib/chunkReloadGuard";
+import { lazyPanel } from "../../lib/lazyPanel";
 import type { RightPanelSurface } from "../../rightPanelStore";
 
 export const loadPullRequestDetailPanel = () =>
@@ -6,37 +7,27 @@ export const loadPullRequestDetailPanel = () =>
     default: module.PullRequestDetailPanel,
   }));
 
-export const loadIssueDetailPanel = () =>
-  import("../issue/IssueDetailPanel").then((module) => ({
-    default: module.IssueDetailPanel,
-  }));
-
-export const loadThreadIssuesPanel = () =>
-  import("../issue/ThreadIssuesPanel").then((module) => ({
-    default: module.ThreadIssuesPanel,
-  }));
-
-export const loadThreadPullRequestsPanel = () =>
-  import("../pullRequest/ThreadPullRequestsPanel").then((module) => ({
-    default: module.ThreadPullRequestsPanel,
-  }));
-
-export const loadWorkflowRunPanel = () =>
-  import("../workflows/WorkflowRunPanel").then((module) => ({
-    default: module.WorkflowRunPanel,
-  }));
-
 export function preloadPullRequestDetailPanel(): void {
   preloadChunk(loadPullRequestDetailPanel);
 }
 
-export function preloadIssueDetailPanel(): void {
-  preloadChunk(loadIssueDetailPanel);
-}
+export const IssueDetailPanel = lazyPanel(async () => ({
+  default: (await import("../issue/IssueDetailPanel")).IssueDetailPanel,
+}));
+export const preloadIssueDetailPanel = IssueDetailPanel.preload;
 
-export function preloadThreadPullRequestsPanel(): void {
-  preloadChunk(loadThreadPullRequestsPanel);
-}
+export const ThreadIssuesPanel = lazyPanel(async () => ({
+  default: (await import("../issue/ThreadIssuesPanel")).ThreadIssuesPanel,
+}));
+
+export const WorkflowRunPanel = lazyPanel(async () => ({
+  default: (await import("../workflows/WorkflowRunPanel")).WorkflowRunPanel,
+}));
+
+export const ThreadPullRequestsPanel = lazyPanel(async () => ({
+  default: (await import("../pullRequest/ThreadPullRequestsPanel")).ThreadPullRequestsPanel,
+}));
+export const preloadThreadPullRequestsPanel = ThreadPullRequestsPanel.preload;
 
 export function preloadRightPanelSurface(kind: RightPanelSurface["kind"]): void {
   switch (kind) {
@@ -47,7 +38,7 @@ export function preloadRightPanelSurface(kind: RightPanelSurface["kind"]): void 
       preloadIssueDetailPanel();
       return;
     case "workflow-run":
-      preloadChunk(loadWorkflowRunPanel);
+      WorkflowRunPanel.preload();
       return;
     default:
       return;

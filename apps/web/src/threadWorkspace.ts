@@ -9,7 +9,7 @@ import {
   useLocalStorage,
   writeLocalStorageValue,
 } from "./hooks/useLocalStorage";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { FocusedTab, PaneLayout, paneFocusStorageKey, panesStorageKey } from "./paneLayout";
 import { appAtomRegistry } from "./rpc/atomRegistry";
 import { environmentThreadShells } from "./state/threads";

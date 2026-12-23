@@ -6,7 +6,7 @@ import { useMainTerminals } from "~/mainTerminalTabs";
 import { focusTerminal } from "~/lib/terminalFocus";
 import { useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { use, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { T } from "gt-react";
 import { startWorkspaceTabDrag } from "./chat/workspaceTabDrag";

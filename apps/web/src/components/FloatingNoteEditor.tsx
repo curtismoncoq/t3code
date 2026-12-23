@@ -38,9 +38,12 @@ import {
   indentCodeBlock,
   indentedNewlineInCodeBlock,
   selectionInOneCodeBlock,
-} from "../composer-code-block";
-import { collapseShownMarkdownSource } from "../composer-markdown-source";
-import { serializeSelection, splitOrLiftListItem } from "../composer-rich-text-doc";
+} from "@t3tools/client-runtime/composer-editor/code-block";
+import { collapseShownMarkdownSource } from "@t3tools/client-runtime/composer-editor/markdown-source";
+import {
+  serializeSelection,
+  splitOrLiftListItem,
+} from "@t3tools/client-runtime/composer-editor/rich-text-doc";
 import { indentMarkdownList, type MarkdownBlock, setMarkdownBlock } from "../floatingMarkdown";
 import { useStableCallback } from "../hooks/useStableCallback";
 import { cn } from "../lib/utils";

@@ -1,5 +1,5 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 
 import { placeMainBrowser } from "./mainBrowserTabs";
 import { placeMainFile } from "./mainFileTabs";
@@ -146,7 +146,7 @@ export async function reopenClosedView(
     case "device":
       if (surface.target) {
         panels.openDevice(ref, surface.target);
-        if (surface.title) panels.renameDevice(ref, surface.id, surface.title);
+        if (surface.title) panels.renameDevice(ref, surface.id, surface.title, surface.title);
       } else panels.open(ref, "device");
       break;
     case "pull-request":

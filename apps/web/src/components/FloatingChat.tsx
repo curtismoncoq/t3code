@@ -1,12 +1,8 @@
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime";
-import {
-  type EnvironmentId,
-  type ProjectId,
-  type ProviderInstanceId,
-  type ScopedThreadRef,
-  ThreadId,
-} from "@t3tools/contracts";
+import { type EnvironmentId, type ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { T, useGT } from "gt-react";
 import { BotIcon } from "lucide-react";

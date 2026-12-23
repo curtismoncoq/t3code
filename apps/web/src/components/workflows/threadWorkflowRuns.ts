@@ -4,18 +4,15 @@ import {
   groupWorkflowRuns,
   type WorkflowRunNode,
 } from "@t3tools/client-runtime/workflows";
-import type {
-  EnvironmentId,
-  OrchestrationV2WorkflowOrigin,
-  ProjectId,
-  PullRequestRef,
-  ScopedThreadRef,
-  ThreadIssueLink,
-  ThreadPullRequestLink,
-  WorkflowRunsAbout,
-  WorkflowRunsAboutInput,
-} from "@t3tools/contracts";
-import { AsyncResult, Atom } from "effect/reactivity";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ThreadIssueLink } from "@t3tools/contracts/issue";
+import type { OrchestrationV2WorkflowOrigin } from "@t3tools/contracts/orchestrationV2";
+import type { PullRequestRef } from "@t3tools/contracts/pullRequest";
+import type { ThreadPullRequestLink } from "@t3tools/contracts/threadPullRequest";
+import type { WorkflowRunsAbout, WorkflowRunsAboutInput } from "@t3tools/contracts/workflow";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 
 import { serverEnvironment } from "../../state/server";
 import { workflowEnvironmentIdsAtom } from "./useWorkflowEnvironmentIds";

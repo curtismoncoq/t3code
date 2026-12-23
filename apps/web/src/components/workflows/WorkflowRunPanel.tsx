@@ -6,12 +6,9 @@ import {
   workflowReferencePullRequest,
   workflowReferenceThreadId,
 } from "@t3tools/client-runtime/workflows";
-import {
-  type EnvironmentId,
-  type ScopedThreadRef,
-  ThreadId,
-  type WorkflowRunReference,
-} from "@t3tools/contracts";
+import { type EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { WorkflowRunReference } from "@t3tools/contracts/workflow";
 import { useNavigate } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
 

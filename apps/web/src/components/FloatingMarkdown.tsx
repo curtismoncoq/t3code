@@ -1,4 +1,4 @@
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { executeAtomQuery } from "@t3tools/client-runtime/state/runtime";
 import { T, useGT, useMessages } from "gt-react";
 import { CodeXmlIcon, FileTextIcon, FolderIcon, SaveIcon } from "lucide-react";
@@ -196,7 +196,7 @@ function SaveAsForm(props: {
     setSaving(false);
     if (result._tag === "Failure") return;
     // The tab opens on what was just written instead of an older read of the same file.
-    setProjectFileQueryData(environmentId, file.cwd, file.path, props.contents);
+    setProjectFileQueryData(environmentId, file.cwd, file.path, props.contents, props.contents);
     confirmProjectFileQueryData(environmentId, file.cwd, file.path, props.contents);
     props.onSaved(file);
   };
@@ -383,7 +383,7 @@ function LoadedMarkdown(props: FloatingMarkdownTabProps & { readonly contents: s
 
   const change = (next: string) => {
     if (next === getProjectFileContents(environmentId, cwd, path)) return;
-    setProjectFileQueryData(environmentId, cwd, path, next);
+    setProjectFileQueryData(environmentId, cwd, path, next, contents);
     changeFileSaveSession(target, next);
   };
   const controls = (

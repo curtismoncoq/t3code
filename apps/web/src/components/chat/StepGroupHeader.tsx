@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { environmentThreadDetails } from "../../state/threads";
 import { deriveTimelineEntriesFromVisibleTurnItems, type WorkLogEntry } from "../../session-logic";
@@ -14,8 +14,9 @@ import {
   ArrowRightLeftIcon,
 } from "lucide-react";
 import { useGT, useMessages, plural, part } from "gt-react";
-import type { OrchestrationV2ProviderTurn } from "@t3tools/contracts";
+import type { OrchestrationV2ProviderTurn } from "@t3tools/contracts/orchestrationV2";
 import { secondTick, toServerClock } from "@t3tools/client-runtime/clock";
+import { latestRunningWork } from "@t3tools/client-runtime/work-log/presentation";
 import { formatDuration } from "@t3tools/shared/orchestrationTimingCopy";
 import { tickTextContent } from "~/lib/tickTextContent";
 import { cn } from "~/lib/utils";
@@ -49,7 +50,8 @@ export function StepGroupHeader({
       </button>
     );
   const current =
-    entries.findLast((e) => e.toolLifecycleStatus === "inProgress") ?? entries.at(-1)!;
+    latestRunningWork(entries, (e) => (e.toolLifecycleStatus === "inProgress" ? e : null)) ??
+    entries.at(-1)!;
   let failed = 0,
     start = Infinity,
     end = -Infinity,

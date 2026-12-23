@@ -2,18 +2,16 @@ import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { visibleLinkedThreads } from "@t3tools/client-runtime/state/threads";
 import { normalizeThreadPullRequestKey } from "@t3tools/client-runtime/thread-pull-requests";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ThreadIssueKey, ThreadIssueLink } from "@t3tools/contracts/issue";
 import type {
-  EnvironmentId,
   PullRequestLinkedThreadsResult,
   PullRequestRef,
-  ScopedThreadRef,
-  ThreadId,
-  ThreadIssueKey,
-  ThreadIssueLink,
-  ThreadPullRequestLink,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/pullRequest";
+import type { ThreadPullRequestLink } from "@t3tools/contracts/threadPullRequest";
 import { useNavigate } from "@tanstack/react-router";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { T, useGT } from "gt-react";
 import { MessageSquareIcon } from "lucide-react";
 

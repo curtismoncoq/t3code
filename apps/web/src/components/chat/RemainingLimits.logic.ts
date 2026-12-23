@@ -1,8 +1,5 @@
-import {
-  isProviderAvailable,
-  type ServerProvider,
-  type ServerProviderUsageWindow,
-} from "@t3tools/contracts";
+import type { ServerProviderUsageWindow } from "@t3tools/contracts/providerUsageLimits";
+import { isProviderAvailable, type ServerProvider } from "@t3tools/contracts/server";
 import { remainingPercent } from "@t3tools/shared/usageLimits";
 
 export type RemainingTone = "neutral" | "warning" | "error";

@@ -1,8 +1,9 @@
-import type { BrowserLinkTarget, ContextMenuItem, ContextMenuSource } from "@t3tools/contracts";
-import { msg } from "gt-react";
+import type { ContextMenuItem } from "@t3tools/contracts/ipc";
+import type { BrowserLinkTarget } from "@t3tools/contracts/settings";
+import { type M, getMessages, msg } from "gt-react";
 
+import type { ContextMenuSource } from "@t3tools/contracts/ipc";
 import { showContextMenuFallback } from "../../contextMenuFallback";
-import { m } from "../../i18n/messages";
 import { isMacPlatform } from "../../lib/utils";
 
 type ExternalLinkContextMenuAction =
@@ -62,7 +63,7 @@ export function isMacControlClick(event: Pick<MouseEvent, "button" | "ctrlKey">)
   return event.button === 0 && event.ctrlKey && isMacPlatform(navigator.platform);
 }
 
-function clickHint(modifier: "primary" | "shift" | null): string {
+function clickHint(m: M, modifier: "primary" | "shift" | null): string {
   const click = m(msg({ context: "mouse click on a link" })`Click`);
   if (modifier === null) return click;
   const mac = isMacPlatform(navigator.platform);
@@ -70,13 +71,16 @@ function clickHint(modifier: "primary" | "shift" | null): string {
   return mac ? `⌘ ${click}` : `Ctrl+${click}`;
 }
 
-function externalLinkContextMenuItems(options: {
-  readonly href: string;
-  readonly canOpenInApp: boolean;
-  readonly canOpenHere: boolean;
-  readonly clickOpensInApp: boolean;
-  readonly threadLinkAction?: "link-to-thread" | "unlink-from-thread" | undefined;
-}): ContextMenuItem<ExternalLinkContextMenuAction>[] {
+function externalLinkContextMenuItems(
+  m: M,
+  options: {
+    readonly href: string;
+    readonly canOpenInApp: boolean;
+    readonly canOpenHere: boolean;
+    readonly clickOpensInApp: boolean;
+    readonly threadLinkAction?: "link-to-thread" | "unlink-from-thread" | undefined;
+  },
+): ContextMenuItem<ExternalLinkContextMenuAction>[] {
   const items: ContextMenuItem<ExternalLinkContextMenuAction>[] = [
     // A header with an icon renders the URL wrapped beside a button for that action.
     {
@@ -93,20 +97,20 @@ function externalLinkContextMenuItems(options: {
       id: "open-in-app",
       label: m(msg("T3 Browser")),
       icon: "globe",
-      ...(options.clickOpensInApp ? { detail: clickHint(null) } : {}),
+      ...(options.clickOpensInApp ? { detail: clickHint(m, null) } : {}),
     });
   opens.push({
     id: "open-external",
     label: m(msg("System Browser")),
     icon: "external-link",
-    detail: clickHint("shift"),
+    detail: clickHint(m, "shift"),
   });
   if (options.canOpenInApp && options.canOpenHere)
     opens.push({
       id: "open-here",
       label: m(msg("Open in new tab")),
       icon: "plus",
-      detail: clickHint("primary"),
+      detail: clickHint(m, "primary"),
     });
   items.push(
     ...opens.map((item, index) => (index === 0 ? { ...item, separatorBefore: true } : item)),
@@ -178,10 +182,11 @@ export async function showExternalLinkContextMenu({
   updateThreadLink,
   reportFailure,
 }: ShowExternalLinkContextMenuOptions): Promise<void> {
+  const m = await getMessages();
   let action: ExternalLinkContextMenuAction | null;
   try {
     action = await showContextMenuFallback(
-      externalLinkContextMenuItems({
+      externalLinkContextMenuItems(m, {
         href,
         canOpenInApp,
         canOpenHere: openHere !== undefined,

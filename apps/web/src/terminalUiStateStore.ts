@@ -2,7 +2,7 @@ import { mainTerminalIds, useMainTerminals } from "./mainTerminalTabs";
 import { nextTerminalId } from "@t3tools/shared/terminalLabels";
 import { randomUUID } from "./lib/utils";
 import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { type ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { resolveStorage } from "./lib/storage";

@@ -32,7 +32,7 @@ import { isModelPickerOpen } from "../modelPickerVisibility";
 import { isRightPanelOpen, selectActiveRightPanel, useRightPanelStore } from "../rightPanelStore";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
 import { cn } from "../lib/utils";
-import { useMacWindowButtonsVisible } from "../lib/windowControlsOverlay";
+import { useMacWindowButtonsVisible, useWindowFullscreen } from "../lib/windowControlsOverlay";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import { useClientSettings, useEnvironmentIdentificationMode } from "../hooks/useSettings";
 import {
@@ -42,6 +42,7 @@ import {
 } from "../panelAnimations";
 import { BackgroundThreadAnnouncer } from "./BackgroundThreadAnnouncer";
 import { HistorySwipeNavigation } from "./HistorySwipeNavigation";
+import { RecentThreadSwitcher } from "./recentThreads/RecentThreadSwitcher";
 import ThreadSidebar from "./Sidebar";
 import { SidebarBrandWidthProbe } from "./sidebar/SidebarChrome";
 import { isAppModalPage } from "./sidebar/mainAppLocation";
@@ -422,6 +423,7 @@ export function AppSidebarLayout({
     }
     setSidebarWidth(resolveInitialThreadSidebarWidth(null));
   };
+  const isWindowFullscreen = useWindowFullscreen();
   const macWindowButtonsVisible = useMacWindowButtonsVisible();
   const windowControlsInsetStyle = (
     macWindowButtonsVisible ? { "--workspace-controls-left": MACOS_TRAFFIC_LIGHTS_LEFT_INSET } : {}
@@ -441,6 +443,7 @@ export function AppSidebarLayout({
         <SidebarProvider
           className="min-h-0! flex-1"
           data-panel-animations={routePanelAnimationsActive ? "true" : "false"}
+          data-window-fullscreen={isWindowFullscreen ? "" : undefined}
           storageKey="chat_thread_sidebar_open"
           style={sidebarProviderStyle}
         >
@@ -474,6 +477,7 @@ export function AppSidebarLayout({
           ) : null}
           {children}
           <BackgroundThreadAnnouncer />
+          <RecentThreadSwitcher />
           <SidebarControl showSidebar={showSidebar} />
           {isElectron ? <HistorySwipeNavigation /> : null}
         </SidebarProvider>

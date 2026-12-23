@@ -1,5 +1,5 @@
 import { threadGroupName } from "@t3tools/client-runtime/state/thread-groups";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 
 import type { DraftSessionState } from "../composerDraftStore";
 import {
@@ -19,10 +19,10 @@ export function useDraftSendGroup() {
     if (!proposed || !readEnvironmentThreadGroupsEnabled(environmentId)) return;
     const ref = draft.tabSource;
     if (!ref) {
-      return {
-        group:
-          readThreadShells().find((thread) => thread.group?.id === proposed.id)?.group ?? proposed,
-      };
+      const copies = readThreadShells().flatMap((thread) =>
+        thread.group?.id === proposed.id ? [thread.group] : [],
+      );
+      return { group: copies.find((copy) => copy.icon) ?? copies[0] ?? proposed };
     }
     const source = readThreadShell(ref);
     if (!source || !readEnvironmentThreadGroupsEnabled(ref.environmentId)) return;

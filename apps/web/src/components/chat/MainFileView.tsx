@@ -1,10 +1,7 @@
-import type {
-  EditorId,
-  EnvironmentId,
-  ProjectId,
-  ResolvedKeybindingsConfig,
-  ScopedThreadRef,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { EditorId } from "@t3tools/contracts/editor";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
 import { useGT } from "gt-react";
 import { lazy, Suspense } from "react";
 
@@ -47,6 +44,7 @@ export function MainFileView(props: {
   const pending = useMainFiles((state) => state.pending.has(key));
   const refreshRevision = useMainFiles((state) => state.refreshRevision);
   const refresh = useMainFiles((state) => state.refresh);
+  const settleReveal = useMainFiles((state) => state.settleReveal);
   const setPending = useMainFiles((state) => state.setPending);
   if (!attachment && (projectName === null || !workspaceRoot)) return null;
   return (
@@ -87,6 +85,7 @@ export function MainFileView(props: {
           refreshRevision={refreshRevision}
           onRefresh={refresh}
           onQuote={props.onQuote}
+          onSettleReveal={() => settleReveal(key)}
           showComposer={props.showComposer}
         />
       </div>

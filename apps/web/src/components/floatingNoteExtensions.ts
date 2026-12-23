@@ -17,7 +17,7 @@ import {
   pmToFlat,
   serializedMarkdownOffset,
   serializeEditorDoc,
-} from "../composer-rich-text-doc";
+} from "@t3tools/client-runtime/composer-editor/rich-text-doc";
 import { findMarkdownLinks, type MarkdownEdit, type MarkdownLink } from "../floatingMarkdown";
 import { readLocalApi } from "../localApi";
 import { createComposerExtensions } from "./ComposerPromptEditorTiptap";
