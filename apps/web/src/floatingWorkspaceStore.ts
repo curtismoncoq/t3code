@@ -1,12 +1,26 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { resolveStorage } from "./lib/storage";
+import { randomUUID } from "./lib/utils";
 
-export interface FloatingTab {
+interface FloatingTerminalTab {
   readonly id: string;
   readonly kind: "terminal";
   readonly number: number;
 }
+
+/** A Markdown file: `path` is relative to `cwd`, a folder the server can write to. */
+export interface FloatingFile {
+  readonly cwd: string;
+  readonly path: string;
+}
+
+export interface FloatingMarkdownTab extends FloatingFile {
+  readonly id: string;
+  readonly kind: "markdown";
+}
+
+export type FloatingTab = FloatingTerminalTab | FloatingMarkdownTab;
 
 export interface FloatingRect {
   readonly x: number;
@@ -28,14 +42,24 @@ interface FloatingWorkspaceState {
   setExpanded: (expanded: boolean) => void;
   setRect: (rect: FloatingRect) => void;
   addTerminal: () => void;
+  /** Opens the file, or its tab when it already has one. */
+  openMarkdown: (file: FloatingFile) => void;
+  /** Points a Markdown tab at another file, after Save as. */
+  moveMarkdown: (id: string, file: FloatingFile) => void;
   selectTab: (id: string) => void;
   closeTab: (id: string) => void;
 }
 
 function withNewTerminal(state: Pick<FloatingWorkspaceState, "tabs">) {
-  const number = Math.max(0, ...state.tabs.map((tab) => tab.number)) + 1;
+  const numbers = state.tabs.flatMap((tab) => (tab.kind === "terminal" ? [tab.number] : []));
+  const number = Math.max(0, ...numbers) + 1;
   const tab: FloatingTab = { id: `floating-terminal-${number}`, kind: "terminal", number };
   return { tabs: [...state.tabs, tab], activeTabId: tab.id, minimized: false };
+}
+
+function isTabOf(file: FloatingFile) {
+  return (tab: FloatingTab): tab is FloatingMarkdownTab =>
+    tab.kind === "markdown" && tab.cwd === file.cwd && tab.path === file.path;
 }
 
 export const useFloatingWorkspaceStore = create<FloatingWorkspaceState>()(
@@ -62,6 +86,26 @@ export const useFloatingWorkspaceStore = create<FloatingWorkspaceState>()(
         setExpanded: (expanded) => set({ expanded, minimized: false }),
         setRect: (rect) => set({ rect }),
         addTerminal: () => set(withNewTerminal),
+        openMarkdown: ({ cwd, path }) =>
+          set((state) => {
+            const open = state.tabs.find(isTabOf({ cwd, path }));
+            if (open) return { activeTabId: open.id, minimized: false };
+            const tab: FloatingTab = {
+              id: `markdown-${randomUUID()}`,
+              kind: "markdown",
+              cwd,
+              path,
+            };
+            return { tabs: [...state.tabs, tab], activeTabId: tab.id, minimized: false };
+          }),
+        moveMarkdown: (id, { cwd, path }) =>
+          set((state) => ({
+            // The file may already be open in another tab, which would edit it twice.
+            tabs: state.tabs.flatMap((tab): FloatingTab[] => {
+              if (tab.id === id && tab.kind === "markdown") return [{ ...tab, cwd, path }];
+              return isTabOf({ cwd, path })(tab) ? [] : [tab];
+            }),
+          })),
         selectTab: (id) =>
           set((state) =>
             state.tabs.some((tab) => tab.id === id) ? { activeTabId: id, minimized: false } : state,

@@ -8,6 +8,8 @@ import {
 import { Schema } from "effect";
 import { T, useGT } from "gt-react";
 import {
+  FileTextIcon,
+  FolderOpenIcon,
   Maximize2Icon,
   Minimize2Icon,
   MinusIcon,
@@ -24,7 +26,11 @@ import {
 } from "react";
 
 import { TYPOGRAPHY_ADVANCED_STORAGE_KEY } from "../appearanceFonts";
-import { type FloatingRect, useFloatingWorkspaceStore } from "../floatingWorkspaceStore";
+import {
+  type FloatingRect,
+  type FloatingTab,
+  useFloatingWorkspaceStore,
+} from "../floatingWorkspaceStore";
 import { useLocalStorage } from "../hooks/useLocalStorage";
 import { useViewportSize } from "../hooks/useViewportSize";
 import { cn, newProjectId } from "../lib/utils";
@@ -35,6 +41,12 @@ import { primaryServerKeybindingsAtom, serverEnvironment } from "../state/server
 import { environmentSnapshotAtom } from "../state/shell";
 import { terminalEnvironment } from "../state/terminal";
 import { useAtomCommand } from "../state/use-atom-command";
+import {
+  fileNameOf,
+  FloatingMarkdownTab,
+  OpenMarkdownForm,
+  useNewMarkdown,
+} from "./FloatingMarkdown";
 import { TerminalViewport } from "./ThreadTerminalDrawer";
 import { Button } from "./ui/button";
 import { Menu, MenuItem, MenuPopup, MenuShortcut, MenuTrigger } from "./ui/menu";
@@ -167,14 +179,22 @@ function FloatingWorkspaceWindow({ environmentId }: { readonly environmentId: En
   const dragRef = useRef<{ dx: number; dy: number; width: number; height: number } | null>(null);
   const resizeRef = useRef<{ x: number; y: number; rect: FloatingRect } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [openingFile, setOpeningFile] = useState(false);
 
   const expanded = store.expanded && !store.minimized;
   const rect = fitRect(store.rect, viewport, store.minimized);
   const readyRoot = folder.state.status === "ready" ? folder.state.root : null;
   const threadRef: ScopedThreadRef = { environmentId, threadId: FLOATING_THREAD_ID };
+  const snapshot = useAtomValue(environmentSnapshotAtom(environmentId));
+  const writableRoots = snapshot?.projects.map((project) => project.workspaceRoot) ?? [];
+  const createMarkdown = useNewMarkdown(environmentId, readyRoot);
 
-  const closeTab = (id: string) => {
+  const tabTitle = (tab: FloatingTab) =>
+    tab.kind === "terminal" ? gt`Terminal ${{ number: tab.number }}` : fileNameOf(tab.path);
+
+  const closeTab = ({ id, kind }: FloatingTab) => {
     store.closeTab(id);
+    if (kind !== "terminal") return;
     void closeTerminal({
       environmentId,
       input: { threadId: FLOATING_THREAD_ID, terminalId: id, deleteHistory: true },
@@ -182,12 +202,35 @@ function FloatingWorkspaceWindow({ environmentId }: { readonly environmentId: En
   };
 
   const newTerminal = () => {
-    setMenuOpen(false);
+    setOpeningFile(false);
     store.addTerminal();
   };
+  const newMarkdown = () => {
+    setOpeningFile(false);
+    void createMarkdown();
+  };
+  const newTabActions = [
+    { key: "M", label: gt`New markdown`, icon: FileTextIcon, run: newMarkdown, needsFolder: true },
+    {
+      key: "O",
+      label: gt`Open file`,
+      icon: FolderOpenIcon,
+      run: () => setOpeningFile(true),
+      needsFolder: true,
+    },
+    {
+      key: "T",
+      label: gt`Terminal`,
+      icon: SquareTerminalIcon,
+      run: newTerminal,
+      needsFolder: false,
+    },
+  ];
 
   const handleDragPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (expanded) return;
+    // React also bubbles presses from the "+" menu, which is outside this element in the page.
+    if (!event.currentTarget.contains(event.target as Node)) return;
     if ((event.target as HTMLElement).closest("button, input, a, [role=tab]")) return;
     dragRef.current = {
       dx: event.clientX - rect.x,
@@ -236,18 +279,22 @@ function FloatingWorkspaceWindow({ environmentId }: { readonly environmentId: En
   };
 
   const handleMenuKeyDown = (event: ReactKeyboardEvent) => {
-    if (event.key.toLowerCase() === "t" && !event.metaKey && !event.ctrlKey && !event.altKey) {
-      event.preventDefault();
-      newTerminal();
-    }
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    const action = newTabActions.find(({ key }) => key.toLowerCase() === event.key.toLowerCase());
+    if (!action || (action.needsFolder && readyRoot === null)) return;
+    event.preventDefault();
+    setMenuOpen(false);
+    action.run();
   };
 
   return (
     <div
       aria-label={gt`Floating workspace`}
       className={cn(
+        // The title bar's controls and the dialogs share this layer: the window comes after the
+        // first and before the second in the page, so it covers one and stays under the other.
         // Electron hit-tests the title bar's drag region through this window without no-drag.
-        "dialog-glass fixed z-[60] flex flex-col overflow-hidden rounded-xl border text-popover-foreground shadow-lg [-webkit-app-region:no-drag]",
+        "dialog-glass fixed z-50 flex flex-col overflow-hidden rounded-xl border text-popover-foreground shadow-lg [-webkit-app-region:no-drag]",
         expanded && "inset-2",
       )}
       data-floating-workspace
@@ -270,6 +317,7 @@ function FloatingWorkspaceWindow({ environmentId }: { readonly environmentId: En
           !expanded && "cursor-grab active:cursor-grabbing",
         )}
         onDoubleClick={(event) => {
+          if (!event.currentTarget.contains(event.target as Node)) return;
           if ((event.target as HTMLElement).closest("button, [role=tab]")) return;
           store.setExpanded(!expanded);
         }}
@@ -288,7 +336,7 @@ function FloatingWorkspaceWindow({ environmentId }: { readonly environmentId: En
             const active = tab.id === store.activeTabId;
             return (
               <div
-                aria-label={gt`Terminal ${{ number: tab.number }}`}
+                aria-label={tabTitle(tab)}
                 aria-selected={active}
                 className={cn(
                   "group/tab flex h-7 shrink-0 cursor-default items-center gap-1.5 ps-1.5 pe-2 text-xs",
@@ -297,11 +345,14 @@ function FloatingWorkspaceWindow({ environmentId }: { readonly environmentId: En
                     : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
                 )}
                 key={tab.id}
-                onClick={() => store.selectTab(tab.id)}
+                onClick={() => {
+                  setOpeningFile(false);
+                  store.selectTab(tab.id);
+                }}
                 onMouseDown={(event) => {
                   if (event.button === 1) {
                     event.preventDefault();
-                    closeTab(tab.id);
+                    closeTab(tab);
                   }
                 }}
                 role="tab"
@@ -313,12 +364,16 @@ function FloatingWorkspaceWindow({ environmentId }: { readonly environmentId: En
                 }}
               >
                 <PanelTabCloseButton
-                  label={gt`Close terminal ${{ number: tab.number }}`}
-                  onClick={() => closeTab(tab.id)}
+                  label={gt`Close ${{ title: tabTitle(tab) }}`}
+                  onClick={() => closeTab(tab)}
                 >
-                  <SquareTerminalIcon className="size-3" />
+                  {tab.kind === "terminal" ? (
+                    <SquareTerminalIcon className="size-3" />
+                  ) : (
+                    <FileTextIcon className="size-3" />
+                  )}
                 </PanelTabCloseButton>
-                <span className="truncate">{gt`Terminal ${{ number: tab.number }}`}</span>
+                <span className="max-w-40 truncate">{tabTitle(tab)}</span>
               </div>
             );
           })}
@@ -332,11 +387,13 @@ function FloatingWorkspaceWindow({ environmentId }: { readonly environmentId: En
             }
           />
           <MenuPopup align="start" className="min-w-44" onKeyDown={handleMenuKeyDown}>
-            <MenuItem onClick={newTerminal}>
-              <SquareTerminalIcon />
-              <T>Terminal</T>
-              <MenuShortcut>T</MenuShortcut>
-            </MenuItem>
+            {newTabActions.map(({ key, label, icon: Icon, run, needsFolder }) => (
+              <MenuItem disabled={needsFolder && readyRoot === null} key={key} onClick={run}>
+                <Icon />
+                {label}
+                <MenuShortcut>{key}</MenuShortcut>
+              </MenuItem>
+            ))}
           </MenuPopup>
         </Menu>
         <div className="min-w-2 flex-1" />
@@ -374,6 +431,20 @@ function FloatingWorkspaceWindow({ environmentId }: { readonly environmentId: En
         {readyRoot !== null ? (
           store.tabs.map((tab) => {
             const active = tab.id === store.activeTabId;
+            if (tab.kind === "markdown") {
+              return (
+                <div className={cn("absolute inset-0", !active && "invisible")} key={tab.id}>
+                  <FloatingMarkdownTab
+                    active={active && !store.minimized}
+                    environmentId={environmentId}
+                    floatingRoot={readyRoot}
+                    key={`${tab.cwd}\n${tab.path}`}
+                    tab={tab}
+                    writableRoots={writableRoots}
+                  />
+                </div>
+              );
+            }
             return (
               <div
                 className={cn("absolute inset-0 p-1", !active && "invisible")}
@@ -403,8 +474,24 @@ function FloatingWorkspaceWindow({ environmentId }: { readonly environmentId: En
             </Button>
           </div>
         ) : null}
+        {openingFile && readyRoot !== null ? (
+          <OpenMarkdownForm
+            environmentId={environmentId}
+            floatingRoot={readyRoot}
+            onCancel={() => setOpeningFile(false)}
+            onOpen={(file) => {
+              setOpeningFile(false);
+              store.openMarkdown(file);
+            }}
+            writableRoots={writableRoots}
+          />
+        ) : null}
         {store.tabs.length === 0 && readyRoot !== null ? (
-          <div className="flex h-full items-center justify-center">
+          <div className="flex h-full items-center justify-center gap-2">
+            <Button onClick={newMarkdown} size="compact" variant="outline">
+              <FileTextIcon />
+              <T>New markdown</T>
+            </Button>
             <Button onClick={newTerminal} size="compact" variant="outline">
               <SquareTerminalIcon />
               <T>New terminal</T>

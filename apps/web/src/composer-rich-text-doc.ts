@@ -933,6 +933,7 @@ export function buildTiptapContent(
     literalLength?: number;
     isKnownModel?: IsKnownModel;
     underscoreEmphasis?: boolean;
+    chips?: boolean;
   },
 ): Record<string, unknown>[] {
   const chips = { skill: skillLabelFor, model: options?.isKnownModel ?? NO_MODELS };
@@ -975,6 +976,7 @@ export function buildTiptapContent(
         atomSources.push(chunk.source);
         return sentinel;
       }
+      if (options?.chips === false) return chunk.text;
       return splitPromptIntoComposerSegments(chunk.text)
         .map((segment) => {
           if (segment.type === "text") return segment.text;
@@ -1199,7 +1201,13 @@ export function buildTiptapContent(
 export function buildDocJson(
   value: string,
   skillLabelFor: (name: string) => SkillMeta | null,
-  options?: { styling?: boolean; literalText?: boolean; isKnownModel?: IsKnownModel },
+  options?: {
+    styling?: boolean;
+    literalText?: boolean;
+    isKnownModel?: IsKnownModel;
+    /** Off for documents, where `@name` and links stay text instead of composer chips. */
+    chips?: boolean;
+  },
 ) {
   // The composer writes emphasis with `*`, so an underscore in its draft was typed as text.
   const content = buildTiptapContent(value, skillLabelFor, {
