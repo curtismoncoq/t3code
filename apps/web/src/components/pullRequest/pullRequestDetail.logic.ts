@@ -42,13 +42,16 @@ import {
   type PullRequestReviewThread,
   type PullRequestState,
   type PullRequestUpdateMethod,
+  type ProjectId,
   SourceControlProviderKind,
   type ThreadLinkedPullRequest,
   type ThreadPullRequestLink,
   type VcsRef,
 } from "@t3tools/contracts";
 import {
+  isThreadPullRequestDismissed,
   legacyThreadPullRequestKey,
+  resolveThreadCurrentPullRequestLink,
   threadPullRequestKeysEqual,
   visibleThreadPullRequests,
 } from "@t3tools/client-runtime/thread-pull-requests";
@@ -231,6 +234,39 @@ export function pullRequestPanelContext(
     legacy.number === surface.number
     ? "thread"
     : "page";
+}
+
+/**
+ * The pull request the panel's icon shows: the thread's open one, then an open one on the branch it
+ * is on, which may have been opened outside the thread, then the thread's latest finished one.
+ */
+export function threadPullRequestPanelTarget(thread: {
+  readonly projectId: ProjectId;
+  readonly pullRequests: ReadonlyArray<ThreadPullRequestLink>;
+  readonly linkedPullRequest: ThreadLinkedPullRequest | null;
+  readonly openBranchPullRequest: ThreadLinkedPullRequest | null;
+  readonly branchPullRequest: ThreadLinkedPullRequest | null | undefined;
+}): (ThreadLinkedPullRequest & { readonly host?: string }) | null {
+  const current = resolveThreadCurrentPullRequestLink(thread.pullRequests);
+  const open = current !== null && (current.snapshot === null || current.snapshot.state === "open");
+  const { openBranchPullRequest } = thread;
+  if (
+    !open &&
+    openBranchPullRequest !== null &&
+    !isThreadPullRequestDismissed(thread.pullRequests, openBranchPullRequest.url)
+  ) {
+    return openBranchPullRequest;
+  }
+  if (current !== null) {
+    return {
+      projectId: thread.projectId,
+      host: current.host,
+      repository: current.repository,
+      number: current.number,
+      url: current.url,
+    };
+  }
+  return thread.linkedPullRequest ?? thread.branchPullRequest ?? null;
 }
 
 export function pullRequestHandoffLabels(inThisThread: boolean, resolve: MessageResolver = m) {

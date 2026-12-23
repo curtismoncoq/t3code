@@ -88,6 +88,7 @@ import { focusedMainBrowserTabId } from "~/mainBrowserTabs";
 import {
   type RightPanelIcon,
   hasUnreadSurface,
+  isListIcon,
   rightPanelIconOf,
   type RightPanelSurface,
 } from "~/rightPanelStore";
@@ -255,7 +256,7 @@ const SURFACE_DISABLED_REASONS = {
   terminal: msg("Terminal surfaces are only available from a project thread."),
   files: msg("Files are only available when a project is open."),
   diff: msg("Diff is only available for server threads in Git repositories."),
-  pullRequest: msg("This thread's branch has no pull request yet."),
+  pullRequest: msg("This thread has no pull request yet."),
   device: msg("Devices are only available from a thread."),
   subagents: msg("This thread has no subagents yet."),
   sideChat: msg("Side chats start after the first message."),
@@ -288,7 +289,7 @@ const SURFACE_UNAVAILABLE_HINTS = {
   terminal: msg("Available when a project is open."),
   files: msg("Available when a project is open."),
   diff: msg("Available for Git repositories."),
-  pullRequest: msg("No pull request on this branch yet."),
+  pullRequest: msg("No pull request for this thread yet."),
   pullRequests: msg("No linked items available."),
   device: msg("Available from a thread."),
   subagents: msg("No subagents in this thread yet."),
@@ -299,12 +300,13 @@ const ICON_EMPTY_HINTS = {
   files: SURFACE_UNAVAILABLE_HINTS.files,
   diff: SURFACE_UNAVAILABLE_HINTS.diff,
   "pull-request": SURFACE_UNAVAILABLE_HINTS.pullRequest,
+  issues: SURFACE_UNAVAILABLE_HINTS.files,
   "linked-items": SURFACE_UNAVAILABLE_HINTS.pullRequests,
   "side-chat": SURFACE_UNAVAILABLE_HINTS.sideChat,
   others: SURFACE_UNAVAILABLE_HINTS.terminal,
 } as const satisfies Record<RightPanelIcon, unknown>;
 
-/** The other icons open from the icon bar alone, or from Linked items' list, so they have no + menu. */
+/** The other icons open from the icon bar alone, or from their own list, so they have no + menu. */
 const iconOwnsAddMenu = (icon: RightPanelIcon | undefined) =>
   icon === undefined || icon === "side-chat" || icon === "others";
 
@@ -2157,12 +2159,13 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
       ) : null}
     </div>
   );
-  // A fixed icon has tabs only while it holds more than its own view. Linked items' own view is its
-  // list, which is not among the surfaces.
-  const showsTabStrip = showsAddMenu || surfaces.length > (activeIcon === "linked-items" ? 0 : 1);
-  const showsLinkedItems = activeIcon === "linked-items" && props.pullRequestsAvailable;
+  // A fixed icon has tabs only while it holds more than its own view.
+  const showsTabStrip = showsAddMenu || surfaces.length > (isListIcon(activeIcon) ? 0 : 1);
+  const showsList =
+    (activeIcon === "linked-items" && props.pullRequestsAvailable) ||
+    (activeIcon === "issues" && props.filesAvailable);
   const showsEmptyState =
-    (props.activeSurfaceId === null && !showsLinkedItems) ||
+    (props.activeSurfaceId === null && !showsList) ||
     (activeIcon !== undefined && focusedSurface?.kind === "files" && !props.filesAvailable);
 
   return (

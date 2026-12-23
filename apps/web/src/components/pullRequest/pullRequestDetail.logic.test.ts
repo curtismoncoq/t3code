@@ -33,6 +33,7 @@ import {
   pullRequestConversationItems,
   appendHandoff,
   pullRequestPanelContext,
+  threadPullRequestPanelTarget,
   visibleBody,
   latestPullRequestReviewOutcomes,
   mergePullRequestThreadComments,
@@ -837,6 +838,51 @@ describe("pull request panel context beside a thread", () => {
     expect(pullRequestPanelContext(thread, surface(30, { host: "source.tanstack.com" }))).toBe(
       "page",
     );
+  });
+
+  // regression: the panel showed an older pull request, or none, while the thread had an open one
+  it("shows the thread's open pull request, then the branch's open one, then the latest", () => {
+    const at = (number: number, state: "open" | "merged", updatedAt: string) =>
+      link(number, {
+        snapshot: {
+          state,
+          title: "Work",
+          headBranch: `work-${number}`,
+          baseBranch: "main",
+          isDraft: false,
+          updatedAt,
+          syncedAt: updatedAt,
+        },
+      });
+    const legacy = (number: number) => ({
+      projectId: ProjectId.make("proj-a"),
+      repository: "pingdotgg/t3code",
+      number,
+      url: `https://github.com/pingdotgg/t3code/pull/${number}`,
+    });
+    const merged = [
+      at(26, "merged", "2026-12-20T00:00:00Z"),
+      at(34, "merged", "2026-12-23T00:00:00Z"),
+    ];
+    const thread = {
+      projectId: ProjectId.make("proj-a"),
+      pullRequests: merged,
+      linkedPullRequest: null,
+      openBranchPullRequest: null,
+      branchPullRequest: legacy(26),
+    };
+    const target = (overrides: Partial<Parameters<typeof threadPullRequestPanelTarget>[0]>) =>
+      threadPullRequestPanelTarget({ ...thread, ...overrides })?.number;
+
+    expect(target({})).toBe(34);
+    expect(target({ openBranchPullRequest: legacy(40) })).toBe(40);
+    expect(
+      target({
+        pullRequests: [...merged, at(20, "open", "2026-12-01T00:00:00Z")],
+        openBranchPullRequest: legacy(40),
+      }),
+    ).toBe(20);
+    expect(target({ pullRequests: [] })).toBe(26);
   });
 });
 

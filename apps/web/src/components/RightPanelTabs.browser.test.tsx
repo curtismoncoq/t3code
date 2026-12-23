@@ -254,7 +254,7 @@ describe("icon bar", () => {
     expect(tabs()).toHaveLength(0);
 
     await iconBar.getByRole("button", { name: "Pull request" }).click();
-    await expect.element(screen.getByText("No pull request on this branch yet.")).toBeVisible();
+    await expect.element(screen.getByText("No pull request for this thread yet.")).toBeVisible();
 
     expect(await pressModT()).toBe(true);
     await expect.element(page.getByRole("menu")).toBeVisible();

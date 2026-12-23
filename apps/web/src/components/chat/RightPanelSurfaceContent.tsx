@@ -37,6 +37,7 @@ import { PullRequestsUnavailableState } from "../pullRequest/PullRequestsUnavail
 import {
   loadIssueDetailPanel,
   loadPullRequestDetailPanel,
+  loadThreadIssuesPanel,
   loadThreadPullRequestsPanel,
   loadWorkflowRunPanel,
 } from "./rightPanelSurfacePreload";
@@ -51,6 +52,7 @@ const DevicePanel = lazy(() =>
 const WorkspaceFilesPanel = lazy(() => import("../files/WorkspaceFilesPanel"));
 const PullRequestDetailPanel = lazy(() => trackRequiredChunkLoad(loadPullRequestDetailPanel));
 const IssueDetailPanel = lazy(() => trackRequiredChunkLoad(loadIssueDetailPanel));
+const ThreadIssuesPanel = lazy(() => trackRequiredChunkLoad(loadThreadIssuesPanel));
 const ThreadPullRequestsPanel = lazy(() => trackRequiredChunkLoad(loadThreadPullRequestsPanel));
 const WorkflowRunPanel = lazy(() => trackRequiredChunkLoad(loadWorkflowRunPanel));
 
@@ -77,7 +79,7 @@ interface RightPanelFilesProps {
 }
 
 export function RightPanelSurfaceContent(props: {
-  /** Null while the panel shows no tab, which under Linked items is its list. */
+  /** Null while the panel shows no tab, which under Issues and Linked items is their list. */
   readonly surface: RightPanelSurface | null;
   readonly activeIcon: RightPanelIcon | undefined;
   readonly activeSurfaceId: string | null;
@@ -110,7 +112,24 @@ export function RightPanelSurfaceContent(props: {
 }) {
   const { surface, threadRef, visible, onCloseSurface } = props;
   const gt = useGT();
+  const issuesUnsupported = props.issuesSupported ? null : props.pullRequest.capabilityKnown ? (
+    <PullRequestsUnavailableState
+      title={gt`Issues unavailable`}
+      error={gt`Update this environment's T3 Code server to browse issues.`}
+    />
+  ) : (
+    <PullRequestDetailGhost />
+  );
   if (surface === null) {
+    if (props.activeIcon === "issues" && props.pullRequest.projectId !== null) {
+      return (
+        issuesUnsupported ?? (
+          <Suspense fallback={null}>
+            <ThreadIssuesPanel threadRef={threadRef} projectId={props.pullRequest.projectId} />
+          </Suspense>
+        )
+      );
+    }
     return props.activeIcon === "linked-items" ? (
       <Suspense fallback={null}>
         <ThreadPullRequestsPanel threadRef={threadRef} />
@@ -217,15 +236,7 @@ export function RightPanelSurfaceContent(props: {
       );
     }
     case "issue":
-      if (!props.pullRequest.capabilityKnown) return <PullRequestDetailGhost />;
-      if (!props.issuesSupported) {
-        return (
-          <PullRequestsUnavailableState
-            title={gt`Issues unavailable`}
-            error={gt`Update this environment's T3 Code server to browse issues.`}
-          />
-        );
-      }
+      if (issuesUnsupported) return issuesUnsupported;
       return (
         <Suspense fallback={null}>
           <IssueDetailPanel
@@ -259,6 +270,7 @@ export function RightPanelSurfaceContent(props: {
                   : { environmentId: surface.environmentId }),
                 ...reference,
                 ...(host ? { host } : {}),
+                ...(surface.listed ? { listed: true } : {}),
               });
             }}
           />

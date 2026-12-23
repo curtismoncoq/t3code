@@ -76,6 +76,8 @@ export type RightPanelSurface =
       scope: string;
       key: string;
       url?: string;
+      /** Opened from the Issues icon's list, so shown there instead of as a linked item. */
+      listed?: true;
     }
   /**
    * A thread of the panel's environment shown beside it. The opener says as what, since the shell can
@@ -99,13 +101,15 @@ export type RightPanelIcon =
   | "files"
   | "diff"
   | "pull-request"
+  | "issues"
   | "linked-items"
   | "side-chat"
   | "others";
 
 /** The icon bar entry a surface is shown under. */
 export function rightPanelIconOf(
-  surface: Pick<RightPanelSurface, "kind"> & Pick<ThreadSurface, "role"> & { own?: true },
+  surface: Pick<RightPanelSurface, "kind"> &
+    Pick<ThreadSurface, "role"> & { own?: true; listed?: true },
 ): RightPanelIcon {
   switch (surface.kind) {
     case "files":
@@ -115,6 +119,7 @@ export function rightPanelIconOf(
     case "pull-request":
       return surface.own ? "pull-request" : "linked-items";
     case "issue":
+      return surface.listed ? "issues" : "linked-items";
     case "linked-thread":
       return "linked-items";
     case "thread":
@@ -188,8 +193,8 @@ export interface ThreadRightPanelState {
   activeSurfaceId: string | null;
   surfaces: RightPanelSurface[];
   /**
-   * Set without an active surface while the icon has nothing to show, or while Linked items shows
-   * its list; unset before first use.
+   * Set without an active surface while the icon has nothing to show, or while Issues or Linked
+   * items shows its list; unset before first use.
    */
   activeIcon?: RightPanelIcon;
   activeSurfaceIdByIcon?: Partial<Record<RightPanelIcon, string>>;
@@ -286,6 +291,8 @@ interface RightPanelStoreState {
   showIcon: (ref: ScopedThreadRef, icon: RightPanelIcon, empty?: boolean) => void;
   /** Shows the thread's linked items as a list, keeping the ones open as tabs. */
   showLinkedItems: (ref: ScopedThreadRef) => void;
+  /** The same for the issues of the thread's project. */
+  showIssues: (ref: ScopedThreadRef) => void;
   /** Agent-driven activation. Not a user action, so it does not move keyboard focus. */
   revealSurface: (ref: ScopedThreadRef, surfaceId: string) => void;
   closeSurface: (ref: ScopedThreadRef, surfaceId: string) => void;
@@ -395,13 +402,14 @@ export interface IssueSurfaceTarget {
   scope: string;
   key: string;
   url?: string;
+  listed?: true;
 }
 
 function issueSurfaceId(target: Omit<IssueSurfaceTarget, "url">): IssueSurface["id"] {
   const environment =
     target.environmentId === undefined ? "" : `${encodeURIComponent(target.environmentId)}:`;
   const host = target.host === undefined ? "" : `${encodeURIComponent(target.host.toLowerCase())}:`;
-  return `issue:${environment}${encodeURIComponent(target.projectId)}:${target.tracker}:${host}${encodeURIComponent(target.scope.toLowerCase())}:${encodeURIComponent(target.key)}`;
+  return `issue:${target.listed ? "listed:" : ""}${environment}${encodeURIComponent(target.projectId)}:${target.tracker}:${host}${encodeURIComponent(target.scope.toLowerCase())}:${encodeURIComponent(target.key)}`;
 }
 
 function issueSurface(target: IssueSurfaceTarget): IssueSurface {
@@ -415,6 +423,7 @@ function issueSurface(target: IssueSurfaceTarget): IssueSurface {
     scope: target.scope,
     key: target.key,
     ...(typeof target.url === "string" ? { url: target.url } : {}),
+    ...(target.listed ? { listed: true } : {}),
   };
 }
 
@@ -493,14 +502,20 @@ const upsertPullRequest = (
     surface,
   );
 
-/** Linked items on its list. Forgets its remembered tab, so the icon returns to the list too. */
-const onLinkedItemsList = (current: ThreadRightPanelState): ThreadRightPanelState => {
-  const { "linked-items": _tab, ...activeSurfaceIdByIcon } = current.activeSurfaceIdByIcon ?? {};
-  return { ...current, activeIcon: "linked-items", activeSurfaceId: null, activeSurfaceIdByIcon };
+type ListIcon = "issues" | "linked-items";
+
+/** These icons' own view is a list, which is not among the surfaces. */
+export const isListIcon = (icon: RightPanelIcon | undefined): icon is ListIcon =>
+  icon === "issues" || icon === "linked-items";
+
+/** An icon on its list. Forgets its remembered tab, so the icon returns to the list too. */
+const onIconList = (current: ThreadRightPanelState, icon: ListIcon): ThreadRightPanelState => {
+  const { [icon]: _tab, ...activeSurfaceIdByIcon } = current.activeSurfaceIdByIcon ?? {};
+  return { ...current, activeIcon: icon, activeSurfaceId: null, activeSurfaceIdByIcon };
 };
 
-export const showsLinkedItemsList = (state: ThreadRightPanelState): boolean =>
-  state.isOpen && state.activeIcon === "linked-items" && state.activeSurfaceId === null;
+export const showsIconList = (state: ThreadRightPanelState): boolean =>
+  state.isOpen && isListIcon(state.activeIcon) && state.activeSurfaceId === null;
 
 const withActiveRead = (current: ThreadRightPanelState): ThreadRightPanelState => {
   if (!current.isOpen) return current;
@@ -531,8 +546,8 @@ const withActiveIcon = (current: ThreadRightPanelState): ThreadRightPanelState =
 };
 
 /**
- * The surface an icon shows when focused: its remembered tab, or else its last one. Linked items
- * shows its list instead of a tab it does not remember.
+ * The surface an icon shows when focused: its remembered tab, or else its last one. An icon with
+ * a list shows that instead of a tab it does not remember.
  */
 export function rightPanelIconSurface(
   state: ThreadRightPanelState,
@@ -540,7 +555,7 @@ export function rightPanelIconSurface(
 ): RightPanelSurface | null {
   const surfaces = state.surfaces.filter((surface) => rightPanelIconOf(surface) === icon);
   const rememberedId = state.activeSurfaceIdByIcon?.[icon];
-  const last = icon === "linked-items" ? undefined : surfaces.at(-1);
+  const last = isListIcon(icon) ? undefined : surfaces.at(-1);
   return surfaces.find((surface) => surface.id === rememberedId) ?? last ?? null;
 }
 
@@ -558,7 +573,7 @@ const opened = (current: ThreadRightPanelState): ThreadRightPanelState =>
 /**
  * `current` with only `surfaces` left. When that drops the active one, its neighbor under the same
  * icon takes over. The icon's last tab closes the panel instead of jumping to another icon, except
- * under Linked items, which returns to its list.
+ * under an icon with a list, which returns to it.
  */
 const withRemainingSurfaces = (
   current: ThreadRightPanelState,
@@ -580,9 +595,9 @@ const withRemainingSurfaces = (
     .filter((surface) => peers.some((peer) => peer.id === surface.id)).length;
   const fallback = peers[Math.min(before, peers.length - 1)];
   if (fallback) return { ...current, surfaces, activeSurfaceId: fallback.id };
-  if (!acrossIcons && rightPanelIconOf(active) === "linked-items") {
-    return onLinkedItemsList({ ...current, surfaces });
-  }
+  const activeIcon = rightPanelIconOf(active);
+  if (!acrossIcons && isListIcon(activeIcon))
+    return onIconList({ ...current, surfaces }, activeIcon);
   const { activeIcon: _closedIcon, ...rest } = current;
   return { ...rest, isOpen: false, surfaces, activeSurfaceId: null };
 };
@@ -596,7 +611,7 @@ const updateThreadStateMap = (
   const next = withActiveRead(withActiveIcon(updater(current)));
   if (
     !next.isOpen &&
-    next.activeIcon !== "linked-items" &&
+    !isListIcon(next.activeIcon) &&
     next.activeSurfaceId === null &&
     next.surfaces.length === 0 &&
     !next.dismissedDeviceSurfaceIds?.length &&
@@ -852,8 +867,7 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
             const current = selectThreadRightPanelState(state.byThreadKey, ref);
             if (current.proactiveDiffTurnId === request.turnId) return state;
             const activePanel = selectActiveRightPanel(state.byThreadKey, ref);
-            const pullRequestActive =
-              activePanel === "pull-request" || showsLinkedItemsList(current);
+            const pullRequestActive = activePanel === "pull-request" || showsIconList(current);
             opened =
               (state.userActionRevisionByThreadKey[threadKey] ?? 0) ===
                 expectedUserActionRevision &&
@@ -902,7 +916,7 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
             (activateExisting || !alreadyThere);
           const shown = (thread: ThreadRightPanelState) =>
             request.kind === "linked-items"
-              ? { ...onLinkedItemsList(thread), isOpen: true }
+              ? { ...onIconList(thread, "linked-items"), isOpen: true }
               : upsertPullRequest(thread, request);
           // Record the offer even when refused, so a revisit does not reopen a closed view.
           return automaticUpdate(state, threadKey, (thread) => ({
@@ -1180,7 +1194,14 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
       showLinkedItems: (ref) =>
         set((state) =>
           userAction(state, scopedThreadKey(ref), (current) => ({
-            ...onLinkedItemsList(current),
+            ...onIconList(current, "linked-items"),
+            isOpen: true,
+          })),
+        ),
+      showIssues: (ref) =>
+        set((state) =>
+          userAction(state, scopedThreadKey(ref), (current) => ({
+            ...onIconList(current, "issues"),
             isOpen: true,
           })),
         ),
@@ -1320,8 +1341,7 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
             surfaces.some((surface) => surface.id === current.activeSurfaceId);
           return {
             ...current,
-            isOpen:
-              surfaces.length > 0 || current.activeIcon === "linked-items" ? current.isOpen : false,
+            isOpen: surfaces.length > 0 || isListIcon(current.activeIcon) ? current.isOpen : false,
             surfaces,
             activeSurfaceId: activeStillExists
               ? current.activeSurfaceId

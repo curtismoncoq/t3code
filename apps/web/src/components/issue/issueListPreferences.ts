@@ -27,10 +27,10 @@ export interface IssueListPreferences {
   readonly order?: "created" | undefined;
 }
 
-const DEFAULT_ISSUE_LIST_PREFERENCES = {
+export const DEFAULT_ISSUE_LIST_PREFERENCES: IssueListPreferences = {
   who: "all",
   status: "open",
-} as const satisfies IssueListPreferences;
+};
 
 const STORAGE_KEY = "t3.issues.preferences";
 
