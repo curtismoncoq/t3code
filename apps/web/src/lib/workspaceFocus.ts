@@ -259,7 +259,7 @@ export function createWorkspaceFocusController(doc: Document) {
     );
     const boundaries = Array.from(
       doc.querySelectorAll<HTMLElement>(FOCUS_BOUNDARY_SELECTOR),
-    ).filter((boundary) => boundary !== appModal);
+    ).filter((boundary) => boundary !== appModal && !boundary.matches("[data-floating-workspace]"));
     if (activePopup && !activePopup.closest(AREA_SELECTOR)) boundaries.push(activePopup);
     // A modal keeps focus wherever it is; any other popup only while it holds focus,
     // so hover popups and notifications never swallow the key.

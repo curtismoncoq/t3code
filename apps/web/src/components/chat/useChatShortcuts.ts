@@ -8,6 +8,7 @@ import {
   resolveShortcutCommand,
   type ShortcutMatchContext,
 } from "../../keybindings";
+import { isInFloatingWorkspace } from "../../floatingWorkspaceFocus";
 import { eventDocument, isElementOfAnyWindow, useOwnerWindow } from "../../lib/ownerWindow";
 import { isTerminalCloseConfirmPending } from "../../lib/terminalCloseConfirm";
 import {
@@ -164,6 +165,7 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
       return;
     }
     if (isElementOfAnyWindow(event.target) && event.target.closest("[data-step-trace]")) return;
+    if (isInFloatingWorkspace(event.target)) return;
     const doc = eventDocument(event);
     const { keybindings } = input;
     if (preventRepeatedTerminalCloseShortcut(event, keybindings)) {
@@ -249,7 +251,8 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
       event.isComposing ||
       event.keyCode === 229 ||
       isCommandPaletteOpen(view) ||
-      (sideChatOwnerFor(event.target) !== null) !== embedded
+      (sideChatOwnerFor(event.target) !== null) !== embedded ||
+      (!embedded && isInFloatingWorkspace(event.target))
     )
       return;
     if (input.threadFindActive) {

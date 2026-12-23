@@ -20,7 +20,14 @@ export interface FloatingMarkdownTab extends FloatingFile {
   readonly kind: "markdown";
 }
 
-export type FloatingTab = FloatingTerminalTab | FloatingMarkdownTab;
+/** A thread of the floating workspace's project. */
+export interface FloatingChatTab {
+  readonly id: string;
+  readonly kind: "chat";
+  readonly threadId: string;
+}
+
+export type FloatingTab = FloatingTerminalTab | FloatingMarkdownTab | FloatingChatTab;
 
 export interface FloatingRect {
   readonly x: number;
@@ -46,9 +53,13 @@ interface FloatingWorkspaceState {
   openMarkdown: (file: FloatingFile) => void;
   /** Points a Markdown tab at another file, after Save as. */
   moveMarkdown: (id: string, file: FloatingFile) => void;
+  /** Shows the window on a chat, opening its tab when it has none. */
+  openChat: (threadId: string) => void;
   selectTab: (id: string) => void;
   closeTab: (id: string) => void;
 }
+
+export const FLOATING_DEFAULT_HEIGHT = 600;
 
 function withNewTerminal(state: Pick<FloatingWorkspaceState, "tabs">) {
   const numbers = state.tabs.flatMap((tab) => (tab.kind === "terminal" ? [tab.number] : []));
@@ -106,6 +117,14 @@ export const useFloatingWorkspaceStore = create<FloatingWorkspaceState>()(
               return isTabOf({ cwd, path })(tab) ? [] : [tab];
             }),
           })),
+        openChat: (threadId) =>
+          set((state) => {
+            const shown = { open: true, minimized: false };
+            const open = state.tabs.find((tab) => tab.kind === "chat" && tab.threadId === threadId);
+            if (open) return { ...shown, activeTabId: open.id };
+            const tab: FloatingTab = { id: `chat-${threadId}`, kind: "chat", threadId };
+            return { ...shown, tabs: [...state.tabs, tab], activeTabId: tab.id };
+          }),
         selectTab: (id) =>
           set((state) =>
             state.tabs.some((tab) => tab.id === id) ? { activeTabId: id, minimized: false } : state,
@@ -125,6 +144,14 @@ export const useFloatingWorkspaceStore = create<FloatingWorkspaceState>()(
     },
     {
       name: "t3code:floating-workspace:v1",
+      version: 1,
+      // Moving the window saved the default height with its position, and that default grew.
+      migrate: (persisted) => {
+        const state = persisted as Pick<FloatingWorkspaceState, "rect">;
+        return state.rect?.height === 400
+          ? { ...state, rect: { ...state.rect, height: FLOATING_DEFAULT_HEIGHT } }
+          : state;
+      },
       storage: createJSONStorage(() =>
         resolveStorage(typeof window !== "undefined" ? window.localStorage : undefined),
       ),

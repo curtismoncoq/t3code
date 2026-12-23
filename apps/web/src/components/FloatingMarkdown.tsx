@@ -5,6 +5,7 @@ import { CodeXmlIcon, FileTextIcon, FolderIcon, SaveIcon } from "lucide-react";
 import { type ReactNode, useEffect, useEffectEvent, useState } from "react";
 
 import { splitWritableFolder } from "../floatingMarkdown";
+import { focusFloatingTab } from "../floatingWorkspaceFocus";
 import {
   type FloatingFile,
   type FloatingMarkdownTab as MarkdownTab,
@@ -89,7 +90,7 @@ function FormFrame(props: {
   return (
     <form
       aria-label={props.title}
-      className="absolute inset-0 z-10 flex flex-col bg-background"
+      className="absolute inset-0 z-10 flex flex-col bg-background outline-none"
       onKeyDown={(event) => {
         if (event.key !== "Escape") return;
         event.stopPropagation();
@@ -99,6 +100,8 @@ function FormFrame(props: {
         event.preventDefault();
         props.onSubmit?.();
       }}
+      // A click between the fields stays in the form instead of moving to the tab under it.
+      tabIndex={-1}
     >
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
         <h2 className="text-sm font-medium">{props.title}</h2>
@@ -368,7 +371,7 @@ export function FloatingMarkdownTab(props: FloatingMarkdownTabProps) {
 
 function LoadedMarkdown(props: FloatingMarkdownTabProps & { readonly contents: string }) {
   const gt = useGT();
-  const { environmentId, tab, active, contents } = props;
+  const { environmentId, tab, contents } = props;
   const { cwd, path } = tab;
   const target = { environmentId, cwd, relativePath: path };
   const [pending, setPending] = useState(false);
@@ -394,7 +397,10 @@ function LoadedMarkdown(props: FloatingMarkdownTabProps & { readonly contents: s
         aria-label={gt`Markdown source`}
         aria-pressed={source}
         data-pressed={source ? "" : undefined}
-        onClick={() => setSource(!source)}
+        onClick={() => {
+          setSource(!source);
+          focusFloatingTab();
+        }}
         size="icon-xs"
         title={gt`Markdown source`}
         variant="ghost-muted"
@@ -422,7 +428,6 @@ function LoadedMarkdown(props: FloatingMarkdownTabProps & { readonly contents: s
           </div>
           <textarea
             aria-label={gt`Markdown source`}
-            autoFocus={active}
             className="min-h-0 flex-1 resize-none bg-transparent px-6 py-4 font-mono text-xs leading-relaxed outline-none"
             onChange={(event) => change(event.target.value)}
             spellCheck={false}
@@ -430,7 +435,7 @@ function LoadedMarkdown(props: FloatingMarkdownTabProps & { readonly contents: s
           />
         </div>
       ) : (
-        <FloatingNoteEditor autoFocus={active} contents={contents} onChange={change}>
+        <FloatingNoteEditor contents={contents} onChange={change}>
           {controls}
         </FloatingNoteEditor>
       )}

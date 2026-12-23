@@ -29,7 +29,10 @@ import { useComposerDraftStore } from "../composerDraftStore";
 import { environmentSession, readEnvironmentScope } from "../state/session";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { environmentServerConfigsAtom } from "../state/server";
-import { isScratchProject } from "@t3tools/client-runtime/state/projects";
+import {
+  isFloatingWorkspaceProject,
+  isScratchProject,
+} from "@t3tools/client-runtime/state/projects";
 import { orchestrationEnvironment } from "../state/orchestration";
 import { projectEnvironment } from "../state/projects";
 import { threadEnvironment } from "../state/threads";
@@ -58,6 +61,7 @@ import {
   waitForThreadShell,
 } from "../state/entities";
 import { useUiStateStore } from "../uiStateStore";
+import { useFloatingWorkspaceStore } from "../floatingWorkspaceStore";
 import { useDiffPanelStore } from "../diffPanelStore";
 import { usePreviewMiniPlayerStore } from "../previewMiniPlayerStore";
 import { clearThreadPreviewState } from "../previewStateStore";
@@ -290,6 +294,14 @@ export function canTurnThreadIntoProject(threadRef: ScopedThreadRef): boolean {
   return project !== null && isScratchProject(project, config.scratchWorkspaceRoot);
 }
 
+function isFloatingChat(target: ScopedThreadRef) {
+  const thread = readThreadShell(target) ?? readArchivedThreadShell(target);
+  const project =
+    thread && readProject({ environmentId: target.environmentId, projectId: thread.projectId });
+  const config = appAtomRegistry.get(environmentServerConfigsAtom).get(target.environmentId);
+  return !!project && isFloatingWorkspaceProject(project, config?.newProjectsRoot);
+}
+
 function threadOperationFailure(target: ScopedThreadRef) {
   return readEnvironmentScope(target.environmentId, AuthOrchestrationOperateScope)
     ? null
@@ -407,6 +419,7 @@ export function useThreadActions() {
   const unarchiveThread = async (target: ScopedThreadRef, opts: { navigate?: boolean } = {}) => {
     ThreadUndo.invalidate("archive", scopedThreadKey(target));
     const requestingRouteHref = router.state.location.href;
+    const inFloatingWorkspace = isFloatingChat(target);
     const result = await unarchiveThreadMutation({
       environmentId: target.environmentId,
       input: { threadId: target.threadId },
@@ -415,6 +428,12 @@ export function useThreadActions() {
       return result;
     }
     refreshArchivedThreadsForEnvironment(target.environmentId);
+    // A floating chat is in no thread list, so it goes back to its window.
+    if (inFloatingWorkspace) {
+      await waitForThreadShell(target);
+      useFloatingWorkspaceStore.getState().openChat(target.threadId);
+      return result;
+    }
     if (opts.navigate) {
       // The reply arrives before the shell stream, and the route sends an unlisted thread home.
       await waitForThreadShell(target);
