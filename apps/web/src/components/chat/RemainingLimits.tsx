@@ -1,4 +1,5 @@
 import { PROVIDER_DISPLAY_NAMES, type ServerProvider } from "@t3tools/contracts";
+import { paceRemainingPercent } from "@t3tools/shared/usageLimits";
 import { formatResetsIn } from "@t3tools/shared/usageLimitsCopy";
 import { useGT, useMessages } from "gt-react";
 import { type ReactNode, useEffect, useId, useState } from "react";
@@ -6,12 +7,13 @@ import { type ReactNode, useEffect, useId, useState } from "react";
 import { cn } from "../../lib/utils";
 import { GeminiIcon } from "../Icons";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { barColor, usePaceMark } from "../usage/UsageLimits";
 import {
   type ProviderRemaining,
   type RemainingReading,
   type RemainingTone,
   remainingLimits,
-} from "./ComposerRemainingLimits.logic";
+} from "./RemainingLimits.logic";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
 
@@ -49,12 +51,8 @@ function Percent({ reading }: { readonly reading: RemainingReading }) {
   );
 }
 
-/** Five-hour remaining for each connected provider, below the composer. */
-export function ComposerRemainingLimits({
-  providers,
-}: {
-  readonly providers: readonly ServerProvider[];
-}) {
+/** Five-hour remaining for each connected provider, in the status bar. */
+export function RemainingLimits({ providers }: { readonly providers: readonly ServerProvider[] }) {
   const gt = useGT();
   const [now, setNow] = useState(Date.now);
   const entries = remainingLimits(providers, now);
@@ -83,8 +81,8 @@ export function ComposerRemainingLimits({
         render={
           <button
             type="button"
-            data-composer-remaining-limits
-            className="flex max-w-full min-w-0 cursor-default flex-wrap items-center gap-x-3 gap-y-0.5 rounded-md px-1.5 py-0.5 text-start text-2xs text-muted-foreground tabular-nums outline-none hover:text-foreground/80 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+            data-remaining-limits
+            className="flex h-5 min-w-0 cursor-default items-center gap-x-3 overflow-hidden rounded-md px-1.5 text-start text-2xs text-muted-foreground tabular-nums outline-none hover:text-foreground/80 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
           />
         }
       >
@@ -122,7 +120,7 @@ function RemainingLimitsCard({
   const messages = useMessages();
   const headingId = useId();
   return (
-    <div className="w-64">
+    <div className="w-83">
       <ThreadDetailsSection headingId={headingId} title={gt`Remaining`} separated={false}>
         <div className="flex flex-col gap-1.5 text-xs tabular-nums">
           {entries.map((entry) => (
@@ -132,15 +130,30 @@ function RemainingLimitsCard({
                 const passed = Date.parse(limit.window.resetsAt ?? "") <= now;
                 const reset = passed ? null : formatResetsIn(limit.window, now, messages);
                 return (
-                  <div key={limit.window.id} className="flex h-6 items-center gap-2 px-2.5">
-                    <dt className="min-w-0 flex-1 truncate text-muted-foreground">
+                  <div
+                    key={limit.window.id}
+                    className="grid grid-cols-[4rem_minmax(0,1fr)_auto] gap-x-2 gap-y-0.5 px-2.5 py-1.5"
+                  >
+                    <dt className="col-start-2 truncate text-muted-foreground">
                       {limit.window.label}
                     </dt>
-                    <dd className="flex items-baseline gap-2 text-end whitespace-nowrap">
-                      {reset ? <span className="text-muted-foreground">{reset}</span> : null}
-                      <span className={cn("font-medium text-foreground/80", TONE_TEXT[limit.tone])}>
-                        {`${limit.remaining}%`}
-                      </span>
+                    {reset ? (
+                      <dd className="whitespace-nowrap text-muted-foreground">{reset}</dd>
+                    ) : null}
+                    <dd
+                      className={cn(
+                        "col-start-1 row-span-2 row-start-1 self-center text-2xl leading-none font-medium tracking-tight text-foreground/80",
+                        TONE_TEXT[limit.tone],
+                      )}
+                    >
+                      {`${limit.remaining}%`}
+                    </dd>
+                    <dd className="col-span-2 col-start-2 row-start-2">
+                      <RemainingBar
+                        color={barColor(entry.driver)}
+                        remaining={limit.remaining}
+                        timeLeft={passed ? null : paceRemainingPercent(limit.window, now)}
+                      />
                     </dd>
                   </div>
                 );
@@ -149,6 +162,43 @@ function RemainingLimitsCard({
           ))}
         </div>
       </ThreadDetailsSection>
+    </div>
+  );
+}
+
+/** A small version of the Usage page's bar: its line marks where even spending would be. */
+function RemainingBar({
+  color,
+  remaining,
+  timeLeft,
+}: {
+  readonly color: string;
+  readonly remaining: number;
+  readonly timeLeft: number | null;
+}) {
+  const gt = useGT();
+  const [barRef, paceMark] = usePaceMark(timeLeft);
+  return (
+    <div
+      ref={barRef}
+      className="relative h-2.5"
+      {...(timeLeft === null
+        ? { "aria-hidden": true }
+        : { role: "img", "aria-label": gt`${{ timeLeft }}% of the window left` })}
+    >
+      <div className="absolute inset-0" style={paceMark?.gap}>
+        <div className="absolute inset-x-0 inset-y-0.5 rounded-full bg-muted" />
+        <div
+          className="absolute inset-y-0.5 left-0 rounded-full opacity-60"
+          style={{ width: `${remaining}%`, backgroundColor: color }}
+        />
+      </div>
+      {paceMark ? (
+        <span
+          className="absolute inset-y-0 w-0.5 -translate-x-1/2 rounded-full bg-foreground"
+          style={paceMark.tick}
+        />
+      ) : null}
     </div>
   );
 }

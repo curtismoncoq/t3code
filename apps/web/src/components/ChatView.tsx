@@ -88,7 +88,6 @@ import {
   useComposerSendHeld,
 } from "./chat/preparingComposerImages";
 import { useUsageLimitsPanel } from "./chat/useUsageLimitsPanel";
-import { ComposerRemainingLimits } from "./chat/ComposerRemainingLimits";
 import { useWorktreeSetup } from "./chat/useWorktreeSetup";
 import { useChatShortcuts } from "./chat/useChatShortcuts";
 import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
@@ -4815,7 +4814,6 @@ export default function ChatView(props: ChatViewProps) {
                             </div>
                           </div>
                         </ComposerSurface.Shell>
-                        <ComposerRemainingLimits providers={providerStatuses} />
                         {isDraftHeroState && composerBannerItems.length > 0 ? (
                           // Out of flow, like the headline, so a notice never moves the centered composer.
                           // Short windows keep the notice in flow so it can use the space above.

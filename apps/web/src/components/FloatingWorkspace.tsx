@@ -81,6 +81,7 @@ import {
   TYPE_TO_FOCUS_EDITABLE_SELECTOR,
   TYPE_TO_FOCUS_INTERACTIVE_SELECTOR,
 } from "./chat/composerFocusRedirect";
+import { STATUS_BAR_HEIGHT } from "./StatusBar";
 import { TerminalViewport } from "./ThreadTerminalDrawer";
 import { Button } from "./ui/button";
 import {
@@ -106,9 +107,10 @@ const DEFAULT_WIDTH = 640;
 
 function fitRect(
   rect: FloatingRect | null,
-  viewport: { width: number; height: number },
+  windowSize: { width: number; height: number },
   minimized: boolean,
 ) {
+  const viewport = { width: windowSize.width, height: windowSize.height - STATUS_BAR_HEIGHT };
   const width = Math.max(
     MIN_WIDTH,
     Math.min(rect?.width ?? DEFAULT_WIDTH, viewport.width - MARGIN * 2),
@@ -466,7 +468,7 @@ function FloatingWorkspaceWindow({ environmentId }: { readonly environmentId: En
       ),
       height: Math.min(
         Math.max(MIN_HEIGHT, start.rect.height + event.clientY - start.y),
-        window.innerHeight - MARGIN - start.rect.y,
+        window.innerHeight - STATUS_BAR_HEIGHT - MARGIN - start.rect.y,
       ),
     });
   };
@@ -496,7 +498,7 @@ function FloatingWorkspaceWindow({ environmentId }: { readonly environmentId: En
         // first and before the second in the page, so it covers one and stays under the other.
         // Electron hit-tests the title bar's drag region through this window without no-drag.
         "dialog-glass fixed z-50 flex flex-col overflow-hidden rounded-xl border text-popover-foreground shadow-lg outline-none [-webkit-app-region:no-drag]",
-        expanded && "inset-2",
+        expanded && "inset-x-2 top-2",
       )}
       data-floating-workspace
       onClick={handleClick}
@@ -508,7 +510,7 @@ function FloatingWorkspaceWindow({ environmentId }: { readonly environmentId: En
       role="dialog"
       style={
         expanded
-          ? undefined
+          ? { bottom: STATUS_BAR_HEIGHT + MARGIN }
           : {
               left: rect.x,
               top: rect.y,
