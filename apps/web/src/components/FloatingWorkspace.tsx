@@ -23,24 +23,40 @@ import {
   XIcon,
 } from "lucide-react";
 import {
+  type FocusEvent as ReactFocusEvent,
   type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
 } from "react";
 
 import { TYPOGRAPHY_ADVANCED_STORAGE_KEY } from "../appearanceFonts";
 import {
+  FLOATING_TAB_AREA_PROPS,
+  focusFloatingTab,
+  isFloatingWorkspaceFocused,
+  isInFloatingWorkspace,
+  rememberFloatingReturnFocus,
+  setFloatingWorkspaceMinimized,
+  toggleFloatingWorkspace,
+} from "../floatingWorkspaceFocus";
+import {
+  FLOATING_DEFAULT_HEIGHT,
   type FloatingRect,
   type FloatingTab,
   useFloatingWorkspaceStore,
 } from "../floatingWorkspaceStore";
+import type { ProviderInstanceEntry } from "../providerInstances";
 import { useLocalStorage } from "../hooks/useLocalStorage";
 import { useViewportSize } from "../hooks/useViewportSize";
+import { surfaceShortcutKey } from "../lib/surfaceShortcutKey";
 import { cn, newProjectId } from "../lib/utils";
 import { useMacWindowButtonsVisible } from "../lib/windowControlsOverlay";
+import { registerCommands } from "../shortcuts/dispatcher";
 import { usePrimaryEnvironmentId } from "../state/environments";
 import { projectEnvironment } from "../state/projects";
 import { primaryServerKeybindingsAtom, serverEnvironment } from "../state/server";
@@ -51,7 +67,6 @@ import {
   FloatingChat,
   FloatingChatTitle,
   FloatingProviderIcon,
-  focusFloatingChat,
   useCloseFloatingChat,
   useFloatingChatProviders,
   useNewFloatingChat,
@@ -62,6 +77,10 @@ import {
   OpenMarkdownForm,
   useNewMarkdown,
 } from "./FloatingMarkdown";
+import {
+  TYPE_TO_FOCUS_EDITABLE_SELECTOR,
+  TYPE_TO_FOCUS_INTERACTIVE_SELECTOR,
+} from "./chat/composerFocusRedirect";
 import { TerminalViewport } from "./ThreadTerminalDrawer";
 import { Button } from "./ui/button";
 import {
@@ -84,7 +103,6 @@ const MINIMIZED_HEIGHT = 38;
 const MIN_WIDTH = 360;
 const MIN_HEIGHT = 220;
 const DEFAULT_WIDTH = 640;
-const DEFAULT_HEIGHT = 400;
 
 function fitRect(
   rect: FloatingRect | null,
@@ -97,7 +115,7 @@ function fitRect(
   );
   const height = Math.max(
     MIN_HEIGHT,
-    Math.min(rect?.height ?? DEFAULT_HEIGHT, viewport.height - MARGIN * 2),
+    Math.min(rect?.height ?? FLOATING_DEFAULT_HEIGHT, viewport.height - MARGIN * 2),
   );
   const x = rect?.x ?? viewport.width - width - MARGIN * 2;
   const y = rect?.y ?? viewport.height - height - MARGIN * 2;
@@ -108,6 +126,30 @@ function fitRect(
     x: Math.min(Math.max(x, MARGIN), Math.max(MARGIN, viewport.width - width - MARGIN)),
     y: Math.min(Math.max(y, MARGIN), Math.max(MARGIN, viewport.height - shownHeight - MARGIN)),
   };
+}
+
+const AGENT_KEYS: Readonly<Record<string, string>> = {
+  codex: "G",
+  claudeAgent: "C",
+  antigravity: "A",
+};
+
+/** One letter per agent in the "+" menu: its own, or else the first free one of its name. */
+function floatingAgentKeys(entries: readonly ProviderInstanceEntry[]) {
+  // The menu's other items and every fixed agent key.
+  const taken = new Set(["M", "O", "T", ...Object.values(AGENT_KEYS)]);
+  const keys = new Map<ProviderInstanceId, string>();
+  for (const { driverKind, displayName, instanceId } of entries) {
+    const own = AGENT_KEYS[driverKind];
+    const key =
+      own && ![...keys.values()].includes(own)
+        ? own
+        : [...displayName.toUpperCase()].find((char) => /[A-Z]/.test(char) && !taken.has(char));
+    if (key === undefined) continue;
+    taken.add(key);
+    keys.set(instanceId, key);
+  }
+  return keys;
 }
 
 type FolderState =
@@ -267,6 +309,7 @@ function FloatingWorkspaceWindow({ environmentId }: { readonly environmentId: En
     if (tab.kind === "chat") return void closeChat(tab);
     const { id } = tab;
     store.closeTab(id);
+    focusFloatingTab();
     if (tab.kind !== "terminal") return;
     void closeTerminal({
       environmentId,
@@ -277,10 +320,11 @@ function FloatingWorkspaceWindow({ environmentId }: { readonly environmentId: En
   const newTerminal = () => {
     setOpeningFile(false);
     store.addTerminal();
+    focusFloatingTab();
   };
   const newMarkdown = () => {
     setOpeningFile(false);
-    void createMarkdown();
+    void createMarkdown().then(focusFloatingTab);
   };
   const newChat = (instanceId: ProviderInstanceId) => {
     setOpeningFile(false);
@@ -303,6 +347,78 @@ function FloatingWorkspaceWindow({ environmentId }: { readonly environmentId: En
       needsFolder: false,
     },
   ];
+  const agentKeys = floatingAgentKeys(providers);
+
+  const cycleTab = (offset: number) => {
+    const { tabs } = store;
+    const index = tabs.findIndex((tab) => tab.id === store.activeTabId);
+    const next = tabs[(index + offset + tabs.length) % tabs.length];
+    if (next) selectTab(next.id);
+  };
+  const selectTab = (id: string) => {
+    setOpeningFile(false);
+    store.selectTab(id);
+    focusFloatingTab();
+  };
+  const openNewTabMenu = useEffectEvent((event: KeyboardEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!event.repeat) setMenuOpen(true);
+  });
+  const closeActiveTab = useEffectEvent((event: KeyboardEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.repeat) return;
+    if (openingFile) {
+      setOpeningFile(false);
+      return focusFloatingTab();
+    }
+    const active = store.tabs.find((tab) => tab.id === store.activeTabId);
+    if (active) closeTab(active);
+    else toggleFloatingWorkspace();
+  });
+  const onCycleKey = useEffectEvent((event: KeyboardEvent) => {
+    if (event.key !== "Tab" || !event.ctrlKey || event.metaKey || event.altKey) return false;
+    event.preventDefault();
+    event.stopPropagation();
+    cycleTab(event.shiftKey ? -1 : 1);
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- takes the tab shortcuts from the main view while focus is in this window
+  useEffect(
+    () =>
+      registerCommands(
+        { "rightPanel.new": openNewTabMenu, "rightPanel.close": closeActiveTab },
+        {
+          capture: true,
+          when: isFloatingWorkspaceFocused,
+          // The window's tabs take the main view's tab keys, over a terminal too.
+          context: () => ({ rightPanelOpen: true, terminalFocus: false }),
+          onKeyDown: onCycleKey,
+        },
+      ),
+    [],
+  );
+
+  const handleFocus = (event: ReactFocusEvent) => {
+    if (!isInFloatingWorkspace(event.target)) return;
+    if (!isInFloatingWorkspace(event.relatedTarget)) {
+      rememberFloatingReturnFocus(event.relatedTarget);
+    }
+    // A press on the window itself, such as its header, is for the shown tab.
+    if (event.target === event.currentTarget && !openingFile) focusFloatingTab();
+  };
+  const tookFocusRef = useRef(false);
+  // A first click on a chat's text or a note's margin also lets the tab take input.
+  const handleClick = (event: ReactMouseEvent) => {
+    if (!tookFocusRef.current || !isInFloatingWorkspace(event.target) || openingFile) return;
+    if (
+      (event.target as Element).closest(
+        `${TYPE_TO_FOCUS_EDITABLE_SELECTOR},${TYPE_TO_FOCUS_INTERACTIVE_SELECTOR}`,
+      )
+    )
+      return;
+    if (window.getSelection()?.isCollapsed !== false) focusFloatingTab();
+  };
 
   const handleDragPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (expanded) return;
@@ -357,7 +473,15 @@ function FloatingWorkspaceWindow({ environmentId }: { readonly environmentId: En
 
   const handleMenuKeyDown = (event: ReactKeyboardEvent) => {
     if (event.metaKey || event.ctrlKey || event.altKey) return;
-    const action = newTabActions.find(({ key }) => key.toLowerCase() === event.key.toLowerCase());
+    const pressed = surfaceShortcutKey(event)?.toUpperCase();
+    const agent = providers.find(({ instanceId }) => agentKeys.get(instanceId) === pressed);
+    if (pressed && agent) {
+      event.preventDefault();
+      if (projectId === null) return;
+      setMenuOpen(false);
+      return newChat(agent.instanceId);
+    }
+    const action = newTabActions.find(({ key }) => key === pressed);
     if (!action || (action.needsFolder && readyRoot === null)) return;
     event.preventDefault();
     setMenuOpen(false);
@@ -371,10 +495,15 @@ function FloatingWorkspaceWindow({ environmentId }: { readonly environmentId: En
         // The title bar's controls and the dialogs share this layer: the window comes after the
         // first and before the second in the page, so it covers one and stays under the other.
         // Electron hit-tests the title bar's drag region through this window without no-drag.
-        "dialog-glass fixed z-50 flex flex-col overflow-hidden rounded-xl border text-popover-foreground shadow-lg [-webkit-app-region:no-drag]",
+        "dialog-glass fixed z-50 flex flex-col overflow-hidden rounded-xl border text-popover-foreground shadow-lg outline-none [-webkit-app-region:no-drag]",
         expanded && "inset-2",
       )}
       data-floating-workspace
+      onClick={handleClick}
+      onFocus={handleFocus}
+      onPointerDownCapture={() => {
+        tookFocusRef.current = !isFloatingWorkspaceFocused();
+      }}
       ref={panelRef}
       role="dialog"
       style={
@@ -387,6 +516,7 @@ function FloatingWorkspaceWindow({ environmentId }: { readonly environmentId: En
               ...(store.minimized ? {} : { height: rect.height }),
             }
       }
+      tabIndex={-1}
     >
       <div
         className={cn(
@@ -416,11 +546,7 @@ function FloatingWorkspaceWindow({ environmentId }: { readonly environmentId: En
                 icon={icon}
                 key={tab.id}
                 onClose={() => closeTab(tab)}
-                onSelect={() => {
-                  setOpeningFile(false);
-                  store.selectTab(tab.id);
-                  if (tab.kind === "chat") focusFloatingChat();
-                }}
+                onSelect={() => selectTab(tab.id)}
                 title={title}
               />
             );
@@ -444,7 +570,13 @@ function FloatingWorkspaceWindow({ environmentId }: { readonly environmentId: En
               : render(fileNameOf(tab.path), <FileTextIcon className="size-3" />);
           })}
         </div>
-        <Menu open={menuOpen} onOpenChange={setMenuOpen}>
+        <Menu
+          open={menuOpen}
+          onOpenChange={(open, details) => {
+            setMenuOpen(open);
+            if (!open && details.reason === "escape-key") focusFloatingTab();
+          }}
+        >
           <MenuTrigger
             render={
               <Button aria-label={gt`New tab`} size="icon-xs" variant="ghost-muted">
@@ -452,7 +584,13 @@ function FloatingWorkspaceWindow({ environmentId }: { readonly environmentId: En
               </Button>
             }
           />
-          <MenuPopup align="start" className="min-w-44" onKeyDown={handleMenuKeyDown}>
+          <MenuPopup
+            align="start"
+            className="min-w-44"
+            // Every item moves focus to what it opens.
+            finalFocus={false}
+            onKeyDown={handleMenuKeyDown}
+          >
             {newTabActions.map(({ key, label, icon: Icon, run, needsFolder }) => (
               <MenuItem disabled={needsFolder && readyRoot === null} key={key} onClick={run}>
                 <Icon />
@@ -474,6 +612,9 @@ function FloatingWorkspaceWindow({ environmentId }: { readonly environmentId: En
                   >
                     <FloatingProviderIcon className="size-4" entry={entry} />
                     {entry.displayName}
+                    {agentKeys.has(entry.instanceId) ? (
+                      <MenuShortcut>{agentKeys.get(entry.instanceId)}</MenuShortcut>
+                    ) : null}
                   </MenuItem>
                 ))}
               </MenuGroup>
@@ -483,7 +624,7 @@ function FloatingWorkspaceWindow({ environmentId }: { readonly environmentId: En
         <div className="min-w-2 flex-1" />
         <Button
           aria-label={store.minimized ? gt`Restore` : gt`Minimize`}
-          onClick={() => store.setMinimized(!store.minimized)}
+          onClick={() => setFloatingWorkspaceMinimized(!store.minimized)}
           size="icon-xs"
           variant="ghost-muted"
         >
@@ -491,7 +632,10 @@ function FloatingWorkspaceWindow({ environmentId }: { readonly environmentId: En
         </Button>
         <Button
           aria-label={expanded ? gt`Exit full size` : gt`Expand to full size`}
-          onClick={() => store.setExpanded(!expanded)}
+          onClick={() => {
+            store.setExpanded(!expanded);
+            focusFloatingTab();
+          }}
           size="icon-xs"
           variant="ghost-muted"
         >
@@ -499,7 +643,7 @@ function FloatingWorkspaceWindow({ environmentId }: { readonly environmentId: En
         </Button>
         <Button
           aria-label={gt`Close floating workspace`}
-          onClick={() => store.setOpen(false)}
+          onClick={toggleFloatingWorkspace}
           size="icon-xs"
           variant="ghost-muted"
         >
@@ -518,14 +662,18 @@ function FloatingWorkspaceWindow({ environmentId }: { readonly environmentId: En
             if (tab.kind === "chat") {
               // Its thread runs on the server, so only the shown chat needs a view.
               return active ? (
-                <div className="absolute inset-0" key={tab.id}>
+                <div {...FLOATING_TAB_AREA_PROPS} className="absolute inset-0" key={tab.id}>
                   <FloatingChat environmentId={environmentId} tab={tab} />
                 </div>
               ) : null;
             }
             if (tab.kind === "markdown") {
               return (
-                <div className={cn("absolute inset-0", !active && "invisible")} key={tab.id}>
+                <div
+                  {...(active ? FLOATING_TAB_AREA_PROPS : {})}
+                  className={cn("absolute inset-0", !active && "invisible")}
+                  key={tab.id}
+                >
                   <FloatingMarkdownTab
                     active={active && !store.minimized}
                     environmentId={environmentId}
@@ -539,13 +687,13 @@ function FloatingWorkspaceWindow({ environmentId }: { readonly environmentId: En
             }
             return (
               <div
+                {...(active ? FLOATING_TAB_AREA_PROPS : {})}
                 className={cn("absolute inset-0 p-1", !active && "invisible")}
                 data-thread-terminal-drawer
                 key={tab.id}
               >
                 <TerminalViewport
                   advancedTypography={advancedTypography}
-                  autoFocus={active}
                   cwd={readyRoot}
                   keybindings={keybindings}
                   onSessionExited={() => store.closeTab(tab.id)}
@@ -570,16 +718,23 @@ function FloatingWorkspaceWindow({ environmentId }: { readonly environmentId: En
           <OpenMarkdownForm
             environmentId={environmentId}
             floatingRoot={readyRoot}
-            onCancel={() => setOpeningFile(false)}
+            onCancel={() => {
+              setOpeningFile(false);
+              focusFloatingTab();
+            }}
             onOpen={(file) => {
               setOpeningFile(false);
               store.openMarkdown(file);
+              focusFloatingTab();
             }}
             writableRoots={writableRoots}
           />
         ) : null}
         {store.tabs.length === 0 && readyRoot !== null ? (
-          <div className="flex h-full items-center justify-center gap-2">
+          <div
+            {...FLOATING_TAB_AREA_PROPS}
+            className="flex h-full items-center justify-center gap-2"
+          >
             <Button onClick={newMarkdown} size="compact" variant="outline">
               <FileTextIcon />
               <T>New markdown</T>

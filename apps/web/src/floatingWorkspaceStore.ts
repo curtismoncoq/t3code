@@ -59,6 +59,8 @@ interface FloatingWorkspaceState {
   closeTab: (id: string) => void;
 }
 
+export const FLOATING_DEFAULT_HEIGHT = 600;
+
 function withNewTerminal(state: Pick<FloatingWorkspaceState, "tabs">) {
   const numbers = state.tabs.flatMap((tab) => (tab.kind === "terminal" ? [tab.number] : []));
   const number = Math.max(0, ...numbers) + 1;
@@ -142,6 +144,14 @@ export const useFloatingWorkspaceStore = create<FloatingWorkspaceState>()(
     },
     {
       name: "t3code:floating-workspace:v1",
+      version: 1,
+      // Moving the window saved the default height with its position, and that default grew.
+      migrate: (persisted) => {
+        const state = persisted as Pick<FloatingWorkspaceState, "rect">;
+        return state.rect?.height === 400
+          ? { ...state, rect: { ...state.rect, height: FLOATING_DEFAULT_HEIGHT } }
+          : state;
+      },
       storage: createJSONStorage(() =>
         resolveStorage(typeof window !== "undefined" ? window.localStorage : undefined),
       ),

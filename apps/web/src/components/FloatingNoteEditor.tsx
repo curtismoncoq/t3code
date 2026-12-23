@@ -337,7 +337,6 @@ function SlashMenu({
 /** Edits a note as rich text; the note itself stays Markdown, line for line. */
 export function FloatingNoteEditor(props: {
   readonly contents: string;
-  readonly autoFocus: boolean;
   readonly onChange: (contents: string) => void;
   /** Controls after the formatting buttons. */
   readonly children: ReactNode;
@@ -397,7 +396,9 @@ export function FloatingNoteEditor(props: {
     {
       extensions: NOTE_EXTENSIONS,
       content: initialDoc,
-      autofocus: props.autoFocus ? "end" : false,
+      // Focus then starts at the end of the note.
+      onCreate: ({ editor: created }) =>
+        created.commands.setTextSelection(created.state.doc.content.size),
       enablePasteRules: false,
       editorProps: {
         attributes: {

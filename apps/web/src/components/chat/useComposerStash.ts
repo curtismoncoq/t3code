@@ -27,6 +27,7 @@ import {
   partitionStashAttachments,
   usePromptStashStore,
 } from "../../promptStashStore";
+import { isInFloatingWorkspace } from "../../floatingWorkspaceFocus";
 import type { PendingUserInputProgress } from "../../pendingUserInput";
 import { type PendingUserInput } from "../../session-logic";
 import { type ReviewCommentContext } from "../../reviewCommentContext";
@@ -949,7 +950,9 @@ export function useComposerStash(input: {
         view,
         context: readShortcutContext,
         // A side chat's composer claims the keys pressed in its pane or its popups; the main one takes the rest.
-        when: (event) => isSideChatShortcutTarget(event.target) === embedded,
+        when: (event) =>
+          isSideChatShortcutTarget(event.target) === embedded &&
+          (embedded || !isInFloatingWorkspace(event.target)),
       },
     );
   }, [embedded, hiddenThread, handleStashShortcut, readShortcutContext, view]);

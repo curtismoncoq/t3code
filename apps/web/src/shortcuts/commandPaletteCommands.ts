@@ -10,7 +10,7 @@ import { overlayModeForCommand } from "../components/CommandPalette.logic";
 import { APPEARANCE_OPTIONS, notifyThemeSaveFailure } from "../components/CommandPaletteThemeItems";
 import { toggleThemeEditorForTheme } from "../components/settings/themeEditorStore";
 import { isElectron } from "../env";
-import { useFloatingWorkspaceStore } from "../floatingWorkspaceStore";
+import { toggleFloatingWorkspace } from "../floatingWorkspaceFocus";
 import { toastManager } from "../components/ui/toast";
 import { getThemeSnapshot, setAppearanceMode } from "../hooks/useTheme";
 import { m } from "../i18n/messages";
@@ -112,7 +112,7 @@ export function installCommandPaletteCommands(
         if (!isElectron) return false;
         consume(event);
         if (event.repeat) return;
-        useFloatingWorkspaceStore.getState().toggle();
+        toggleFloatingWorkspace();
       },
       "usage.open": (event) => {
         consume(event);

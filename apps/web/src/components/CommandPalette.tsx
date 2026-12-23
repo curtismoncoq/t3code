@@ -90,7 +90,7 @@ import {
   WorkflowIcon,
 } from "lucide-react";
 import { isElectron } from "../env";
-import { useFloatingWorkspaceStore } from "../floatingWorkspaceStore";
+import { isInFloatingWorkspace, toggleFloatingWorkspace } from "../floatingWorkspaceFocus";
 import { openThreadFind } from "./chat/threadFindStore";
 import { preloadThreadPullRequestsPanel } from "./chat/rightPanelSurfacePreload";
 import { dispatchPreviewAction } from "./preview/previewActionBus";
@@ -436,6 +436,7 @@ function CommandPaletteDialog(props: {
         if (restoreWorkspaceFocusFromPalette()) return false;
         const returnFocus = getCommandPaletteReturnFocus();
         if (returnFocus === false) return false;
+        if (returnFocus !== true && isInFloatingWorkspace(returnFocus)) return returnFocus;
         const composer = composerHandleRef?.current;
         // Behind the Settings modal the composer is inert and cannot take focus.
         if (!composer || document.querySelector("[data-app-modal]")) return returnFocus;
@@ -1996,7 +1997,7 @@ function OpenCommandPaletteDialog(props: {
       icon: <AppWindowIcon className={ITEM_ICON_CLASS} />,
       shortcutCommand: "floatingWorkspace.toggle",
       run: async () => {
-        useFloatingWorkspaceStore.getState().toggle();
+        toggleFloatingWorkspace();
       },
     });
   }

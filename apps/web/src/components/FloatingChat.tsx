@@ -14,6 +14,7 @@ import { type ReactNode, useEffect } from "react";
 
 import { type DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { ComposerHandleContext } from "../composerHandleContext";
+import { focusFloatingTab } from "../floatingWorkspaceFocus";
 import { type FloatingChatTab, useFloatingWorkspaceStore } from "../floatingWorkspaceStore";
 import { useActiveThreadRef } from "../hooks/useActiveThreadRef";
 import { useEnvironmentSettings } from "../hooks/useSettings";
@@ -21,7 +22,6 @@ import { useShownThreadRouteTarget } from "../hooks/useShownThreadRouteTarget";
 import { refreshArchivedThreadsForEnvironment } from "../lib/archivedThreadsState";
 import { releaseComposerDraftUploads } from "../lib/composerDraftUploads";
 import { newThreadId } from "../lib/utils";
-import { requestWorkspaceFocus } from "../lib/workspaceFocus";
 import { readLocalApi } from "../localApi";
 import { resolveAppModelSelectionForInstance } from "../modelSelection";
 import {
@@ -40,16 +40,6 @@ import ChatView from "./ChatView";
 import { BackgroundThreadContext } from "./chat/backgroundThread";
 import { ProviderInstanceIcon } from "./chat/ProviderInstanceIcon";
 import { toastManager } from "./ui/toast";
-
-const CHAT_AREA = "floating-chat";
-
-/** Moves focus to the shown chat's composer once it is there. */
-export function focusFloatingChat() {
-  requestWorkspaceFocus({
-    area: CHAT_AREA,
-    selector: '[data-workspace-area="composer"] [contenteditable="true"]',
-  });
-}
 
 function chatRef(environmentId: EnvironmentId, tab: FloatingChatTab): ScopedThreadRef {
   return scopeThreadRef(environmentId, ThreadId.make(tab.threadId));
@@ -106,7 +96,7 @@ export function useNewFloatingChat(environmentId: EnvironmentId, projectId: Proj
     }
     await waitForThreadShell(scopeThreadRef(environmentId, threadId));
     useFloatingWorkspaceStore.getState().openChat(threadId);
-    focusFloatingChat();
+    focusFloatingTab();
   };
 }
 
@@ -121,7 +111,10 @@ export function useCloseFloatingChat(environmentId: EnvironmentId) {
     const ref = chatRef(environmentId, tab);
     const shell = readThreadShell(ref);
     const store = useFloatingWorkspaceStore.getState();
-    if (shell === null) return store.closeTab(tab.id);
+    if (shell === null) {
+      store.closeTab(tab.id);
+      return focusFloatingTab();
+    }
     const used = shell.latestUserMessageAt !== null;
     if (shell.runtime?.activeRunId != null) {
       const confirmed = await readLocalApi()?.dialogs.confirm(
@@ -130,6 +123,7 @@ export function useCloseFloatingChat(environmentId: EnvironmentId) {
       if (!confirmed) return;
     }
     store.closeTab(tab.id);
+    focusFloatingTab();
     const target = { environmentId, input: { threadId: ref.threadId } };
     const result = used
       ? await archiveThread(target)
@@ -239,11 +233,7 @@ export function FloatingChat(props: {
   }
   return (
     // `data-side-chat-pane` tells the chat's shortcuts that keys pressed here are its own.
-    <div
-      className="flex h-full min-h-0 flex-col"
-      data-side-chat-pane={threadId}
-      data-workspace-area={CHAT_AREA}
-    >
+    <div className="flex h-full min-h-0 flex-col" data-side-chat-pane={threadId}>
       <BackgroundThreadContext value>
         <ComposerHandleContext value={null}>
           <ChatView
