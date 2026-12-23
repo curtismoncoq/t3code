@@ -9,7 +9,7 @@ import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 import { render } from "../../../test/render";
-import { ComposerRemainingLimits } from "./ComposerRemainingLimits";
+import { RemainingLimits } from "./RemainingLimits";
 
 const NOW = Date.parse("2026-12-15T12:00:00.000Z");
 const HOUR = 3_600_000;
@@ -66,7 +66,7 @@ it("shows five-hour remaining per provider, with weekly only when it runs low", 
   using _clock = fixedClock();
   await using screen = await render(
     <div className="w-96 p-20">
-      <ComposerRemainingLimits providers={providers} />
+      <RemainingLimits providers={providers} />
     </div>,
   );
   const row = screen.getByRole("button", { name: /^Remaining/ });
@@ -82,7 +82,7 @@ it("shows each available limit and its reset on keyboard focus, Gemini only for 
   using _clock = fixedClock();
   await using screen = await render(
     <div className="w-96 p-20">
-      <ComposerRemainingLimits providers={providers} />
+      <RemainingLimits providers={providers} />
     </div>,
   );
   await expect.element(screen.getByRole("button", { name: /^Remaining/ })).toBeVisible();
@@ -92,6 +92,7 @@ it("shows each available limit and its reset on keyboard focus, Gemini only for 
   const gemini = card.getByRole("group", { name: "Gemini" });
   await expect.element(gemini.getByText("81%")).toBeVisible();
   await expect.element(gemini.getByText("resets in 2h 0m")).toBeVisible();
+  await expect.element(gemini.getByRole("img", { name: "40% of the window left" })).toBeVisible();
   await expect.element(card.getByText(/Claude and GPT/)).not.toBeInTheDocument();
   const claude = card.getByRole("group", { name: "Claude" });
   await expect.element(claude.getByText("70%")).toBeVisible();
@@ -101,7 +102,7 @@ it("shows each available limit and its reset on keyboard focus, Gemini only for 
 it("renders nothing when no connected provider reports a five-hour window", async () => {
   await using screen = await render(
     <div data-testid="host">
-      <ComposerRemainingLimits providers={[provider("cursor", [])]} />
+      <RemainingLimits providers={[provider("cursor", [])]} />
     </div>,
   );
   await expect.element(screen.getByTestId("host")).toBeEmptyDOMElement();

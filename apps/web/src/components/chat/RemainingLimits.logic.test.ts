@@ -6,7 +6,7 @@ import {
 } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { remainingLimits } from "./ComposerRemainingLimits.logic";
+import { remainingLimits } from "./RemainingLimits.logic";
 
 const now = Date.parse("2026-12-15T12:00:00.000Z");
 
