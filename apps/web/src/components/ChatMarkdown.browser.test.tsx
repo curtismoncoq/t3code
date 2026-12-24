@@ -974,7 +974,7 @@ describe("ChatMarkdown workspace file opens", () => {
     await using screen = await renderText("`./src/newFile.ts:12` and `././src/newFile.ts`", {
       cwd: "/repo",
       threadRef,
-      agentDirectories: () => [() => ["/child"]],
+      agentDirectories: () => ({ worked: [() => ["/child"]] }),
     });
     const opened = [];
     for (const link of screen.container.querySelectorAll("a")) {
@@ -990,6 +990,33 @@ describe("ChatMarkdown workspace file opens", () => {
     ]);
     expect(workspaceSearch).not.toHaveBeenCalled();
   });
+  // regression: #63956 a Windows host finds a file under any case, in a folder `git -C` named too
+  it("opens the workspace's file under another case before one where git -C ran", async () => {
+    setup();
+    filesystemMetadata.mockImplementation(async ({ input }: { input: { paths: string[] } }) =>
+      AsyncResult.success({
+        entries: input.paths.map((path) =>
+          path.startsWith("C:\\other") ? { kind: "file" } : null,
+        ),
+      }),
+    );
+    workspaceSearch.mockResolvedValue(
+      AsyncResult.success({ entries: [{ path: "packages/app/SRC/utils.ts", kind: "file" }] }),
+    );
+    useMainFiles.setState({ tabs: {} });
+    await using screen = await renderText("`src/utils.ts`", {
+      cwd: "C:\\chat",
+      threadRef,
+      agentDirectories: () => ({ worked: [], git: () => ["C:\\other"] }),
+    });
+    await act(async () => screen.container.querySelector("a")!.click());
+
+    await vi.waitFor(() =>
+      expect(Object.values(useMainFiles.getState().tabs).map((tab) => tab.path)).toEqual([
+        "packages/app/SRC/utils.ts",
+      ]),
+    );
+  });
 });
 
 describe("ChatMarkdown media previews", () => {
@@ -1004,7 +1031,7 @@ describe("ChatMarkdown media previews", () => {
     await using screen = await renderText("[Shot](shot.png)", {
       cwd: "/repo",
       threadRef,
-      agentDirectories: () => [() => ["/agent"]],
+      agentDirectories: () => ({ worked: [() => ["/agent"]] }),
     });
     contextMenuChoice.value = "preview-media";
     await act(async () =>

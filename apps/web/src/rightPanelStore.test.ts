@@ -6,6 +6,7 @@ import { useClosedViewStore } from "./closedViewStore";
 import { placeMainBrowser } from "./mainBrowserTabs";
 import {
   hostRightPanel,
+  openPanelInPlace,
   pullRequestSurface,
   pullRequestSurfaceId,
   withPullRequestUrlHost,
@@ -13,6 +14,8 @@ import {
   selectActiveRightPanelSurface,
   selectThreadPanelOpen,
   selectThreadRightPanelState,
+  showPanelOnPage,
+  startPanelOpen,
   useRightPanelStore,
 } from "./rightPanelStore";
 
@@ -56,6 +59,38 @@ describe("rightPanelStore", () => {
     expect(selectActiveRightPanelSurface(useRightPanelStore.getState().byThreadKey, refB)?.id).toBe(
       "files",
     );
+  });
+
+  it("shows a thread's page for what the user opens in its unseen panel, and only for that", () => {
+    const store = useRightPanelStore.getState();
+    const activeId = () =>
+      selectActiveRightPanelSurface(useRightPanelStore.getState().byThreadKey, refA)?.id;
+    const startedOnThreadPage = startPanelOpen();
+    let shown = 0;
+    const stop = showPanelOnPage(refA, () => {
+      // The page reads the panel as it navigates, so the open is stored by now.
+      expect(activeId()).toBeDefined();
+      shown += 1;
+    });
+
+    store.openThread(refA, ThreadId.make("subagent"));
+    expect(shown).toBe(1);
+    // Asking for the tab that is already active still has to show it.
+    store.openThread(refA, ThreadId.make("subagent"));
+    expect(shown).toBe(2);
+    startPanelOpen()(() => store.open(refA, "files"));
+    expect(shown).toBe(3);
+
+    store.open(refB, "files");
+    store.closeSurface(refA, "files");
+    openPanelInPlace(() => store.open(refA, "files"));
+    startedOnThreadPage(() => store.open(refA, "diff"));
+    expect(activeId()).toBe("diff");
+    expect(shown).toBe(3);
+
+    stop();
+    store.open(refA, "files");
+    expect(shown).toBe(3);
   });
 
   it("records single and bulk tab closes, newest first", () => {

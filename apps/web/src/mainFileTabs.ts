@@ -8,7 +8,7 @@ import { readRightPanelSheetLayout } from "./hooks/useRightPanelSheetLayout";
 import { resolveStorage } from "./lib/storage";
 import { randomUUID } from "./lib/utils";
 import { requestWorkspaceFocus } from "./lib/workspaceFocus";
-import { rightPanelHostRef, useRightPanelStore } from "./rightPanelStore";
+import { rightPanelHostRef, showMainTabOnPage, useRightPanelStore } from "./rightPanelStore";
 import { readProject, readThreadShell } from "./state/entities";
 import { threadPopoutWindow } from "./threadPopoutStore";
 import type { ChatFileAttachment } from "./types";
@@ -194,6 +194,8 @@ export function openMainFile(
   const key = showMainFile(owner, (paneKeys) =>
     placeMainFile(owner, { path: ownerPath, attachment }, options, paneKeys),
   );
+  // A workflow run shows the chat without its tabs, so the file leads to the thread's own page.
+  showMainTabOnPage(host, key);
   // Browsing with a preview keeps focus where it is; the tree moves it on a click or Enter.
   if (!options.preview) requestWorkspaceFocus({ area: key }, view.document);
 }

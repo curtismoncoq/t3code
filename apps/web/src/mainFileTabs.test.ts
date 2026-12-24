@@ -3,7 +3,7 @@ import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { openMainFile, openMainFolder, registerMainFileView, useMainFiles } from "./mainFileTabs";
-import { hostRightPanel } from "./rightPanelStore";
+import { hostRightPanel, showPanelOnPage } from "./rightPanelStore";
 
 const ref = scopeThreadRef(EnvironmentId.make("env-1"), ThreadId.make("thread-A"));
 const sideChat = scopeThreadRef(EnvironmentId.make("env-1"), ThreadId.make("thread-B"));
@@ -87,6 +87,14 @@ describe("mainFileTabs", () => {
     expect(shownFile().revealRequestId).toBeGreaterThan(first.revealRequestId);
     openMainFile(ref, "src/index.ts");
     expect(shownFile().revealLine).toBeNull();
+  });
+
+  it("leads to the thread's own page, showing the file, from a workflow run", () => {
+    const show = vi.fn();
+    const stop = showPanelOnPage(ref, show);
+    openMainFile(ref, "src/index.ts");
+    stop();
+    expect(show).toHaveBeenCalledExactlyOnceWith(tabs()[0]!.key);
   });
 
   it("walks a folder up and back down in one tab", () => {
